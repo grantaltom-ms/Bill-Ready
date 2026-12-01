@@ -26,6 +26,8 @@ export function ExpenseForm({ projectId, expense, defaultMarkup = 15 }: { projec
   const [markup, setMarkup] = useState(expense && expense.markup_pct > 0 ? String(expense.markup_pct) : String(defaultMarkup));
   const [taxable, setTaxable] = useState(expense?.taxable ?? false);
   const [resizing, setResizing] = useState(false);
+  // Mark the form once it's interactive, so tests don't type before the page is live.
+  useEffect(() => formRef.current?.setAttribute("data-ready", "true"), []);
 
   // After adding a cost, clear the form for the next one (keep the date: receipts come in batches).
   useEffect(() => {

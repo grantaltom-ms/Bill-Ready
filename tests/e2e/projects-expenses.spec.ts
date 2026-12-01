@@ -61,6 +61,7 @@ async function addCost(
   c: { desc: string; vendor?: string; amount: string; pricing?: Pricing; markup?: string; taxable?: boolean; receipt?: boolean },
 ) {
   const form = page.getByTestId("expense-form");
+  await expect(form).toHaveAttribute("data-ready", "true");
   const rowsBefore = await page.getByTestId("expense-row").count();
   await form.getByLabel("What was it?").fill(c.desc);
   if (c.vendor) await form.getByLabel("Where from").fill(c.vendor);
@@ -117,6 +118,7 @@ test("log costs on a project, bill the chosen ones, and never bill one twice", a
 
   // --- the preview shows what the customer will see before saving
   const form = page.getByTestId("expense-form");
+  await expect(form).toHaveAttribute("data-ready", "true");
   await form.getByLabel("You paid").fill("200");
   await form.getByText("With markup", { exact: true }).click();
   await form.getByLabel("Markup %").fill("15");
@@ -264,6 +266,7 @@ test("repeated use: many costs, several invoices, edits and deletes stay consist
 
   // edit one cost's price before billing
   await row(page, "Lumber load 10").getByRole("link", { name: "Edit" }).click();
+  await expect(page.getByTestId("expense-form")).toHaveAttribute("data-ready", "true");
   await page.getByLabel("You paid").fill("100");
   await submit(page, "Save cost");
   await expect(page).toHaveURL(new RegExp(`/projects/${kitchenId}$`));
