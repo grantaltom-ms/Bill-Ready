@@ -24,8 +24,11 @@ async function signIn(page: Page) {
   await page.goto("/login");
   await page.getByLabel("Email", { exact: true }).fill("kim@evergreenbuild.com");
   await submit(page, "Email me a sign-in link");
-  await expect(page).toHaveURL(/\/(onboarding|dashboard)/);
-  if (page.url().includes("/onboarding")) {
+  // Test mode signs straight in; a new business lands on onboarding, a set-up one on the dashboard.
+  // (The URL passes through /dashboard on the way to /onboarding, so wait for the page itself.)
+  const businessName = page.getByLabel("Business name");
+  await expect(businessName.or(page.getByRole("navigation", { name: "Main" }))).toBeVisible();
+  if (await businessName.isVisible()) {
     await page.getByLabel("Business name").fill("Evergreen Build Co");
     await page.getByLabel("Phone").fill("206-555-0142");
     await submit(page, "Continue");
