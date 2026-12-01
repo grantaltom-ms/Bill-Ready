@@ -10,8 +10,10 @@ import { InvoiceActions } from "@/components/invoice-actions";
 export default async function InvoicePage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const { contractor } = await requireContractor();
-  const invoice = await getStore().getInvoice(contractor.id, id);
+  const store = getStore();
+  const invoice = await store.getInvoice(contractor.id, id);
   if (!invoice) notFound();
+  const project = invoice.project_id ? await store.getProject(contractor.id, invoice.project_id) : null;
   const due = invoice.total - invoice.amount_paid;
   const payUrl = `${appUrl()}/pay/${invoice.public_token}`;
 
@@ -23,6 +25,11 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
           <Link href={`/customers/${invoice.customer.id}`} className="text-sm text-accent">
             {invoice.customer.display_name}
           </Link>
+          {project && (
+            <Link href={`/projects/${project.id}`} className="block text-sm text-muted" data-testid="invoice-project">
+              {project.name}
+            </Link>
+          )}
         </div>
         <StatusPill status={invoice.status} dueDate={invoice.due_date} />
       </div>

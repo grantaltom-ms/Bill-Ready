@@ -7,14 +7,14 @@ const customer: Customer = {
   phone: null, billing_address: null, service_address: "12 Main St", qbo_display_name: null, notes: null, created_at: "",
 };
 const base: Invoice = {
-  id: "i1", contractor_id: "k1", customer_id: "c1", invoice_number: 1001, status: "sent", issue_date: "2026-10-14",
+  id: "i1", contractor_id: "k1", customer_id: "c1", project_id: null, invoice_number: 1001, status: "sent", issue_date: "2026-10-14",
   due_date: "2026-11-13", subtotal: 310, tax_rate: 0.1035, tax_amount: 14.49, total: 324.49, amount_paid: 0,
   notes: 'Thanks, "Bob"', public_token: "t", stripe_checkout_session_id: null, stripe_payment_url: null,
   sent_at: null, paid_at: null, created_at: "", updated_at: "",
 };
 const lines: InvoiceLine[] = [
-  { id: "l1", invoice_id: "i1", contractor_id: "k1", position: 0, service_id: null, description: "Labor, 2 hrs", quantity: 2, rate: 85, amount: 170, taxable: false },
-  { id: "l2", invoice_id: "i1", contractor_id: "k1", position: 1, service_id: null, description: "Disposal unit", quantity: 1, rate: 140, amount: 140, taxable: true },
+  { id: "l1", invoice_id: "i1", contractor_id: "k1", position: 0, service_id: null, description: "Labor, 2 hrs", quantity: 2, rate: 85, amount: 170, taxable: false, expense_id: null },
+  { id: "l2", invoice_id: "i1", contractor_id: "k1", position: 1, service_id: null, description: "Disposal unit", quantity: 1, rate: 140, amount: 140, taxable: true, expense_id: null },
 ];
 
 describe("QuickBooks export", () => {

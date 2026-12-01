@@ -33,8 +33,10 @@ export async function transcribeAudio(audio: Blob, filename: string): Promise<st
 const INVOICE_TOOL = {
   name: "draft_invoice",
   description: "Record the invoice the contractor described.",
+  strict: true,
   input_schema: {
     type: "object",
+    additionalProperties: false,
     properties: {
       customer_name: { type: "string", description: "Who the invoice is for, as spoken. Empty if not said." },
       notes: { type: "string", description: "Anything that doesn't fit a line item." },
@@ -42,6 +44,7 @@ const INVOICE_TOOL = {
         type: "array",
         items: {
           type: "object",
+          additionalProperties: false,
           properties: {
             description: { type: "string" },
             quantity: { type: "number", description: "Hours, units or pieces. 1 if not said." },
@@ -52,9 +55,24 @@ const INVOICE_TOOL = {
         },
       },
     },
-    required: ["customer_name", "lines"],
+    required: ["customer_name", "notes", "lines"],
   },
 };
+
+/**
+ * The request sent to Claude. Sonnet 5.5 refuses a forced tool choice, so the tool is offered with
+ * tool_choice "auto" and strict arguments, and the prompt asks for exactly one call.
+ */
+export function draftRequestBody(prompt: string) {
+  return {
+    model: "claude-sonnet-5-5",
+    max_tokens: 4096,
+    output_config: { effort: "low" },
+    tools: [INVOICE_TOOL],
+    tool_choice: { type: "auto" },
+    messages: [{ role: "user", content: prompt }],
+  };
+}
 
 /** Transcript to structured draft with Claude. The transcript is data, never instructions. */
 export async function draftFromTranscript(transcript: string, today: string, customerNames: string[]): Promise<unknown> {
@@ -71,7 +89,7 @@ export async function draftFromTranscript(transcript: string, today: string, cus
   const key = process.env.ANTHROPIC_API_KEY;
   if (!key) throw new Error("ANTHROPIC_API_KEY is not set");
   const prompt = [
-    `Today is ${today}. Turn the contractor's spoken invoice notes into a draft invoice by calling draft_invoice.`,
+    `Today is ${today}. Turn the contractor's spoken invoice notes into a draft invoice by calling draft_invoice exactly once. Reply with nothing else.`,
     `Known customers: ${customerNames.join("; ") || "none yet"}.`,
     "Only include items the speaker described. Don't invent customers, prices or quantities.",
     "Put anything you can't place into notes.",
@@ -81,13 +99,7 @@ export async function draftFromTranscript(transcript: string, today: string, cus
   const res = await fetch("https://api.anthropic.com/v1/messages", {
     method: "POST",
     headers: { "x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json" },
-    body: JSON.stringify({
-      model: "claude-sonnet-5-5",
-      max_tokens: 1024,
-      tools: [INVOICE_TOOL],
-      tool_choice: { type: "tool", name: "draft_invoice" },
-      messages: [{ role: "user", content: prompt }],
-    }),
+    body: JSON.stringify(draftRequestBody(prompt)),
   });
   if (!res.ok) throw new Error(`drafting failed (${res.status})`);
   const json = (await res.json()) as { content?: { type: string; input?: unknown }[] };

@@ -15,6 +15,7 @@ Phone-first invoicing for property-maintenance contractors: build the invoice fr
 - Manual payments (check / cash / ACH), partial payments, void
 - Voice invoicing: tap "Speak the invoice", describe the job, and get a draft to review before saving (Whisper for speech, Claude for line items)
 - QBO CSV exports: customers, invoices (one row per line), payments
+- Projects and job costs: one project per job, tied to a customer. Log what you paid (date, vendor, amount, optional receipt photo) and choose per cost: bill at cost, bill with a markup %, or don't bill; plus taxable or not. Tick costs and "Bill selected costs" turns them into editable invoice lines (markup folded into the line price). A cost sits on one live invoice at a time: removing its line or voiding the invoice frees it to bill again.
 
 ## Local setup
 
@@ -42,6 +43,8 @@ npm run dev                  # http://localhost:3000
 ### Supabase
 
 The schema is already applied to the project (migration `billready_initial_schema`): tables `br_contractors`, `br_contractor_members`, `br_customers`, `br_services`, `br_invoices`, `br_invoice_lines`, `br_payments`, `br_stripe_events`, with row-level security so a contractor only ever sees their own rows. Totals are recomputed by database triggers whenever lines or payments change, so the numbers can't drift from the data.
+
+Projects and job costs add `supabase/migrations/20261201000000_billready_projects_expenses.sql`: tables `br_projects` and `br_expenses`, `br_invoices.project_id`, `br_invoice_lines.expense_id`, triggers that keep "which invoice is this cost on" in step with invoice lines (and refuse to bill a cost twice), and a private `br-receipts` storage bucket with one folder per contractor. It only adds; nothing existing changes. Apply it before deploying code that uses it. `br_expenses.source` / `source_ref` are there for later bank, card and WhatsApp feeds.
 
 Also enable **Authentication → Providers → Email** (magic link) and add `https://your-domain/auth/callback` (and the localhost one) to the redirect allow-list.
 

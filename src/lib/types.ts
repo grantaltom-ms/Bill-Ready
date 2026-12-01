@@ -42,12 +42,14 @@ export interface InvoiceLine {
   rate: number;
   amount: number;
   taxable: boolean;
+  expense_id: string | null;
 }
 
 export interface Invoice {
   id: string;
   contractor_id: string;
   customer_id: string;
+  project_id: string | null;
   invoice_number: number;
   status: InvoiceStatus;
   issue_date: string;
@@ -101,10 +103,12 @@ export interface NewLine {
   quantity: number;
   rate: number;
   taxable: boolean;
+  expense_id?: string | null;
 }
 
 export interface NewInvoice {
   customer_id: string;
+  project_id?: string | null;
   issue_date: string;
   due_date: string;
   tax_rate: number;
@@ -123,4 +127,75 @@ export interface NewPayment {
 export interface SessionUser {
   id: string;
   email: string | null;
+}
+
+// ---------- projects and expenses
+
+export type ProjectStatus = "active" | "done";
+/** Where an expense came from. Only "manual" exists today; feeds come later. */
+export type ExpenseSource = "manual" | "receipt_scan" | "bank_feed" | "card_feed" | "whatsapp";
+
+export interface Project {
+  id: string;
+  contractor_id: string;
+  customer_id: string;
+  name: string;
+  site_address: string | null;
+  status: ProjectStatus;
+  notes: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface Expense {
+  id: string;
+  contractor_id: string;
+  project_id: string;
+  expense_date: string;
+  vendor: string | null;
+  description: string;
+  /** What the contractor paid. */
+  amount: number;
+  /** false = a job cost that never goes on an invoice. */
+  billable: boolean;
+  /** 0 = pass through at cost. 15 = bill the customer cost + 15%. */
+  markup_pct: number;
+  taxable: boolean;
+  source: ExpenseSource;
+  source_ref: string | null;
+  receipt_path: string | null;
+  /** The live invoice this cost is billed on, if any. */
+  invoice_id: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ProjectWithCustomer extends Project {
+  customer: Customer;
+}
+
+export interface ProjectSummary extends ProjectWithCustomer {
+  cost_total: number;
+  unbilled_count: number;
+  unbilled_charge: number; // what the waiting costs will bill for, markup included
+}
+
+export interface NewProject {
+  customer_id: string;
+  name: string;
+  site_address?: string | null;
+  status?: ProjectStatus;
+  notes?: string | null;
+}
+
+export interface NewExpense {
+  expense_date: string;
+  vendor?: string | null;
+  description: string;
+  amount: number;
+  billable: boolean;
+  markup_pct: number;
+  taxable: boolean;
+  source?: ExpenseSource;
+  source_ref?: string | null;
 }

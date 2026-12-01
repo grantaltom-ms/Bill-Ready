@@ -2,14 +2,14 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { House, FileText, Plus, Users, Settings } from "lucide-react";
+import { House, FileText, Plus, Users, HardHat } from "lucide-react";
 
 const items = [
   { href: "/dashboard", label: "Home", Icon: House },
-  { href: "/invoices", label: "Invoices", Icon: FileText },
+  { href: "/projects", label: "Projects", Icon: HardHat },
   { href: "/invoices/new", label: "New", Icon: Plus, primary: true },
+  { href: "/invoices", label: "Invoices", Icon: FileText },
   { href: "/customers", label: "Customers", Icon: Users },
-  { href: "/settings", label: "Settings", Icon: Settings },
 ];
 
 export function BottomNav() {

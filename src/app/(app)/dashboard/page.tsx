@@ -6,7 +6,10 @@ import { StatusPill } from "@/components/status";
 
 export default async function Dashboard() {
   const { contractor } = await requireContractor();
-  const invoices = await getStore().listInvoices(contractor.id);
+  const store = getStore();
+  const [invoices, projects] = await Promise.all([store.listInvoices(contractor.id), store.listProjects(contractor.id)]);
+  const toBill = projects.filter((p) => p.unbilled_count > 0);
+  const toBillCost = toBill.reduce((a, p) => a + p.unbilled_charge, 0);
   const today = todayISO();
   const open = invoices.filter((i) => i.status === "sent");
   const outstanding = open.reduce((a, i) => a + (i.total - i.amount_paid), 0);
@@ -29,6 +32,14 @@ export default async function Dashboard() {
         <Stat label="Overdue" value={fmtMoney(overdue)} tone={overdue > 0 ? "warn" : undefined} />
         <Stat label="Paid this month" value={fmtMoney(paidThisMonth)} tone="ok" />
       </div>
+      {toBill.length > 0 && (
+        <Link href={toBill.length === 1 ? `/projects/${toBill[0].id}` : "/projects"} className="card block" data-testid="unbilled-card">
+          <p className="font-semibold">{fmtMoney(toBillCost)} in costs ready to bill</p>
+          <p className="text-sm text-muted">
+            {toBill.length === 1 ? toBill[0].name : `${toBill.length} projects`} · tap to bill them
+          </p>
+        </Link>
+      )}
       <Link href="/invoices/new" className="btn-primary w-full">
         New invoice
       </Link>

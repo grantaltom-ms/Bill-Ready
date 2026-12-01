@@ -3,6 +3,10 @@ import type { Store } from "./store";
 import type {
   Contractor,
   Customer,
+  Expense,
+  NewExpense,
+  Project,
+  ProjectWithCustomer,
   Invoice,
   InvoiceLine,
   InvoiceWithDetails,
@@ -11,6 +15,9 @@ import type {
 } from "@/lib/types";
 import { supabaseAdmin, supabaseServer } from "@/lib/supabase/server";
 import { round2 } from "@/lib/money";
+import { projectTotals } from "@/lib/expenses";
+
+const RECEIPTS_BUCKET = "br-receipts";
 
 // Postgres returns numeric columns as strings; normalize to numbers once, here.
 const NUM_INVOICE = ["subtotal", "tax_rate", "tax_amount", "total", "amount_paid"] as const;
@@ -27,6 +34,34 @@ function lineRow(r: Record<string, unknown>): InvoiceLine {
 function paymentRow(r: Record<string, unknown>): Payment {
   return { ...r, amount: num(r.amount) } as Payment;
 }
+function expenseRow(r: Record<string, unknown>): Expense {
+  return { ...r, amount: num(r.amount), markup_pct: num(r.markup_pct) } as Expense;
+}
+function projectRow(r: Record<string, unknown>): ProjectWithCustomer {
+  const { customer, ...rest } = r as Record<string, unknown> & { customer: Customer };
+  return { ...(rest as unknown as Project), customer };
+}
+function expenseFields(input: NewExpense) {
+  return {
+    expense_date: input.expense_date,
+    vendor: input.vendor ?? null,
+    description: input.description,
+    amount: round2(input.amount),
+    billable: input.billable,
+    markup_pct: input.markup_pct,
+    taxable: input.taxable,
+  };
+}
+
+/** One scanned receipt can back several costs; only remove the file when none point at it. */
+async function dropReceiptIfUnused(sb: Awaited<ReturnType<typeof supabaseServer>>, contractorId: string, path: string | null) {
+  if (!path) return;
+  const { data, error } = await sb.from("br_expenses").select("id").eq("contractor_id", contractorId).eq("receipt_path", path).limit(1);
+  // If the check fails, keep the file: a stray file costs little, a missing receipt can't be recovered.
+  if (error || !data) return;
+  if (data.length === 0) await sb.storage.from(RECEIPTS_BUCKET).remove([path]);
+}
+
 function contractorRow(r: Record<string, unknown>): Contractor {
   return { ...r, default_tax_rate: num(r.default_tax_rate) } as Contractor;
 }
@@ -52,21 +87,18 @@ async function loadDetails(
   };
 }
 
-async function writeLines(sb: SupabaseClient, inv: Invoice, input: NewInvoice) {
-  const { error: delErr } = await sb.from("br_invoice_lines").delete().eq("invoice_id", inv.id);
-  if (delErr) fail("Could not clear invoice lines", delErr);
-  if (input.lines.length === 0) return;
+/** Replaces the invoice's lines all at once: if any line is refused, the old lines stay. */
+async function writeLines(sb: SupabaseClient, inv: Pick<Invoice, "id">, input: NewInvoice) {
   const rows = input.lines.map((l, i) => ({
-    invoice_id: inv.id,
-    contractor_id: inv.contractor_id,
     position: i,
     description: l.description,
     quantity: l.quantity,
     rate: l.rate,
     amount: round2(l.quantity * l.rate),
     taxable: l.taxable,
+    expense_id: l.expense_id ?? null,
   }));
-  const { error } = await sb.from("br_invoice_lines").insert(rows);
+  const { error } = await sb.rpc("br_replace_invoice_lines", { p_invoice: inv.id, p_lines: rows });
   if (error) fail("Could not save invoice lines", error);
 }
 
@@ -194,6 +226,7 @@ export const supabaseStore: Store = {
       .insert({
         contractor_id: contractorId,
         customer_id: input.customer_id,
+        project_id: input.project_id ?? null,
         invoice_number: n,
         issue_date: input.issue_date,
         due_date: input.due_date,
@@ -204,16 +237,32 @@ export const supabaseStore: Store = {
       .single();
     if (error) fail("Could not create invoice", error);
     const inv = invoiceRow(data);
-    await writeLines(sb, inv, input);
+    try {
+      await writeLines(sb, inv, input);
+    } catch (err) {
+      // A brand-new draft whose lines were refused shouldn't linger as an empty invoice.
+      await sb.from("br_invoices").delete().eq("contractor_id", contractorId).eq("id", inv.id);
+      throw err;
+    }
     return refetchInvoice(sb, inv.id);
   },
 
   async updateInvoice(contractorId, id, input) {
     const sb = await supabaseServer();
+    // Lines first: if they're refused, nothing about the invoice has changed yet.
+    const { data: existing, error: findErr } = await sb
+      .from("br_invoices")
+      .select("id")
+      .eq("contractor_id", contractorId)
+      .eq("id", id)
+      .single();
+    if (findErr) fail("Could not load invoice", findErr);
+    await writeLines(sb, existing as { id: string }, input);
     const { data, error } = await sb
       .from("br_invoices")
       .update({
         customer_id: input.customer_id,
+        project_id: input.project_id ?? null,
         issue_date: input.issue_date,
         due_date: input.due_date,
         tax_rate: input.tax_rate,
@@ -225,7 +274,6 @@ export const supabaseStore: Store = {
       .single();
     if (error) fail("Could not update invoice", error);
     const inv = invoiceRow(data);
-    await writeLines(sb, inv, input);
     // Lines trigger recalculates totals, but a tax-rate-only change needs a nudge.
     await sb.rpc("br_recalc_invoice", { inv: inv.id });
     return refetchInvoice(sb, inv.id);
@@ -250,6 +298,176 @@ export const supabaseStore: Store = {
       .single();
     if (error) fail("Could not record payment", error);
     return paymentRow(data);
+  },
+
+  // ---- projects and expenses
+
+  async listProjects(contractorId) {
+    const sb = await supabaseServer();
+    const [{ data, error }, { data: costs, error: cErr }] = await Promise.all([
+      sb.from("br_projects").select("*, customer:br_customers(*)").eq("contractor_id", contractorId).order("created_at", { ascending: false }),
+      sb.from("br_expenses").select("project_id, amount, billable, markup_pct, invoice_id").eq("contractor_id", contractorId),
+    ]);
+    if (error) fail("Could not list projects", error);
+    if (cErr) fail("Could not total project costs", cErr);
+    const byProject = new Map<string, Expense[]>();
+    for (const r of costs ?? []) {
+      const e = expenseRow(r);
+      byProject.set(e.project_id, [...(byProject.get(e.project_id) ?? []), e]);
+    }
+    return (data ?? [])
+      .map((r) => {
+        const p = projectRow(r);
+        const t = projectTotals(byProject.get(p.id) ?? []);
+        return { ...p, cost_total: t.cost, unbilled_count: t.unbilledCount, unbilled_charge: t.unbilledCharge };
+      })
+      .sort((a, b) => (a.status === b.status ? 0 : a.status === "active" ? -1 : 1));
+  },
+
+  async getProject(contractorId, id) {
+    const sb = await supabaseServer();
+    const { data } = await sb
+      .from("br_projects")
+      .select("*, customer:br_customers(*)")
+      .eq("contractor_id", contractorId)
+      .eq("id", id)
+      .maybeSingle();
+    return data ? projectRow(data) : null;
+  },
+
+  async createProject(contractorId, input) {
+    const sb = await supabaseServer();
+    const { data, error } = await sb
+      .from("br_projects")
+      .insert({ contractor_id: contractorId, ...input })
+      .select("*, customer:br_customers(*)")
+      .single();
+    if (error) fail("Could not create project", error);
+    return projectRow(data);
+  },
+
+  async updateProject(contractorId, id, input) {
+    const sb = await supabaseServer();
+    const { data, error } = await sb
+      .from("br_projects")
+      .update({ ...input, updated_at: new Date().toISOString() })
+      .eq("contractor_id", contractorId)
+      .eq("id", id)
+      .select("*, customer:br_customers(*)")
+      .single();
+    if (error) fail("Could not update project", error);
+    return projectRow(data);
+  },
+
+  async listExpenses(contractorId, projectId) {
+    const sb = await supabaseServer();
+    const { data, error } = await sb
+      .from("br_expenses")
+      .select("*")
+      .eq("contractor_id", contractorId)
+      .eq("project_id", projectId)
+      .order("expense_date", { ascending: false })
+      .order("created_at", { ascending: false });
+    if (error) fail("Could not list expenses", error);
+    return (data ?? []).map(expenseRow);
+  },
+
+  async getExpenses(contractorId, ids) {
+    if (ids.length === 0) return [];
+    const sb = await supabaseServer();
+    const { data, error } = await sb.from("br_expenses").select("*").eq("contractor_id", contractorId).in("id", ids);
+    if (error) fail("Could not load expenses", error);
+    return (data ?? []).map(expenseRow);
+  },
+
+  async createExpense(contractorId, projectId, input) {
+    const sb = await supabaseServer();
+    const { data, error } = await sb
+      .from("br_expenses")
+      .insert({
+        contractor_id: contractorId,
+        project_id: projectId,
+        ...expenseFields(input),
+        source: input.source ?? "manual",
+        source_ref: input.source_ref ?? null,
+      })
+      .select("*")
+      .single();
+    if (error && error.code === "23505") throw new Error("That transaction is already on a project");
+    if (error) fail("Could not save expense", error);
+    return expenseRow(data);
+  },
+
+  async updateExpense(contractorId, id, input) {
+    const sb = await supabaseServer();
+    const { data, error } = await sb
+      .from("br_expenses")
+      .update({ ...expenseFields(input), updated_at: new Date().toISOString() })
+      .eq("contractor_id", contractorId)
+      .eq("id", id)
+      .select("*")
+      .single();
+    if (error) fail("Could not update expense", error);
+    return expenseRow(data);
+  },
+
+  async deleteExpense(contractorId, id) {
+    const sb = await supabaseServer();
+    const { data } = await sb.from("br_expenses").select("receipt_path").eq("contractor_id", contractorId).eq("id", id).maybeSingle();
+    const { error } = await sb.from("br_expenses").delete().eq("contractor_id", contractorId).eq("id", id);
+    if (error) fail("Could not delete expense", error);
+    await dropReceiptIfUnused(sb, contractorId, data?.receipt_path ?? null);
+  },
+
+  async saveReceipt(contractorId, expenseId, file) {
+    const sb = await supabaseServer();
+    const { data: existing } = await sb
+      .from("br_expenses")
+      .select("receipt_path")
+      .eq("contractor_id", contractorId)
+      .eq("id", expenseId)
+      .single();
+    const path = `${contractorId}/${expenseId}-${Date.now()}.${file.ext}`;
+    const { error: upErr } = await sb.storage.from(RECEIPTS_BUCKET).upload(path, file.bytes, { contentType: file.contentType });
+    if (upErr) fail("Could not upload receipt", upErr);
+    const { error } = await sb.from("br_expenses").update({ receipt_path: path }).eq("contractor_id", contractorId).eq("id", expenseId);
+    if (error) fail("Could not attach receipt", error);
+    await dropReceiptIfUnused(sb, contractorId, existing?.receipt_path ?? null);
+    return path;
+  },
+
+  async addReceiptCosts(contractorId, projectId, inputs, file) {
+    const sb = await supabaseServer();
+    const path = `${contractorId}/receipt-${crypto.randomUUID()}.${file.ext}`;
+    const { error: upErr } = await sb.storage.from(RECEIPTS_BUCKET).upload(path, file.bytes, { contentType: file.contentType });
+    if (upErr) fail("Could not upload receipt", upErr);
+    // One insert, so the receipt's items are added together or not at all.
+    const { data, error } = await sb
+      .from("br_expenses")
+      .insert(
+        inputs.map((input) => ({
+          contractor_id: contractorId,
+          project_id: projectId,
+          ...expenseFields(input),
+          source: input.source ?? "receipt_scan",
+          source_ref: input.source_ref ?? null,
+          receipt_path: path,
+        })),
+      )
+      .select("*");
+    if (error) {
+      await sb.storage.from(RECEIPTS_BUCKET).remove([path]);
+      fail("Could not save the receipt's costs", error);
+    }
+    return (data ?? []).map(expenseRow);
+  },
+
+  async readReceipt(contractorId, path) {
+    if (!path.startsWith(`${contractorId}/`)) return null;
+    const sb = await supabaseServer();
+    const { data, error } = await sb.storage.from(RECEIPTS_BUCKET).download(path);
+    if (error || !data) return null;
+    return { bytes: new Uint8Array(await data.arrayBuffer()), contentType: data.type || "application/octet-stream" };
   },
 
   // ---- service-role paths

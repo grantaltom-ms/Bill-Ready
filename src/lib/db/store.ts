@@ -1,5 +1,10 @@
 import type {
   Contractor,
+  Expense,
+  NewExpense,
+  NewProject,
+  ProjectSummary,
+  ProjectWithCustomer,
   Customer,
   Invoice,
   InvoiceWithDetails,
@@ -35,6 +40,25 @@ export interface Store {
   updateInvoice(contractorId: string, id: string, input: NewInvoice): Promise<InvoiceWithDetails>;
   setInvoiceStatus(contractorId: string, id: string, status: Invoice["status"], extra?: Partial<Pick<Invoice, "sent_at" | "stripe_checkout_session_id" | "stripe_payment_url">>): Promise<void>;
   addPayment(contractorId: string, invoiceId: string, input: NewPayment): Promise<Payment>;
+
+  // --- projects and their costs
+  listProjects(contractorId: string): Promise<ProjectSummary[]>;
+  getProject(contractorId: string, id: string): Promise<ProjectWithCustomer | null>;
+  createProject(contractorId: string, input: NewProject): Promise<ProjectWithCustomer>;
+  updateProject(contractorId: string, id: string, input: NewProject): Promise<ProjectWithCustomer>;
+  listExpenses(contractorId: string, projectId: string): Promise<Expense[]>;
+  getExpenses(contractorId: string, ids: string[]): Promise<Expense[]>;
+  createExpense(contractorId: string, projectId: string, input: NewExpense): Promise<Expense>;
+  updateExpense(contractorId: string, id: string, input: NewExpense): Promise<Expense>;
+  deleteExpense(contractorId: string, id: string): Promise<void>;
+  /** Store a receipt photo/PDF and point the expense at it. Replaces any earlier receipt. */
+  saveReceipt(contractorId: string, expenseId: string, file: { bytes: Uint8Array; contentType: string; ext: string }): Promise<string>;
+  /**
+   * Add several costs from one scanned receipt in one go (all or none), each pointing at the
+   * same stored receipt file.
+   */
+  addReceiptCosts(contractorId: string, projectId: string, inputs: NewExpense[], file: { bytes: Uint8Array; contentType: string; ext: string }): Promise<Expense[]>;
+  readReceipt(contractorId: string, path: string): Promise<{ bytes: Uint8Array; contentType: string } | null>;
 
   // --- unauthenticated / service-role access (public pay page, webhooks)
   getInvoiceByToken(token: string): Promise<(InvoiceWithDetails & { contractor: Contractor }) | null>;

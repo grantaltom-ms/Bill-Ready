@@ -6,7 +6,7 @@ import { saveInvoiceAction, type ActionResult } from "@/app/actions";
 import { FormMessage, SubmitButton } from "@/components/forms";
 import { VoiceInvoice, type VoiceResult } from "@/components/voice-invoice";
 import { computeTotals, fmtMoney } from "@/lib/money";
-import type { Customer, InvoiceWithDetails } from "@/lib/types";
+import type { Customer, InvoiceWithDetails, NewLine, Project } from "@/lib/types";
 
 interface LineState {
   key: number;
@@ -14,25 +14,53 @@ interface LineState {
   quantity: string;
   rate: string;
   taxable: boolean;
+  /** Set when the line was pulled in from a project cost. */
+  expense_id: string | null;
 }
+
+const blankLine = (key: number): LineState => ({ key, description: "", quantity: "1", rate: "", taxable: false, expense_id: null });
 
 export function InvoiceForm({
   customers,
+  projects = [],
   invoice,
   defaults,
+  extraLines = [],
 }: {
   customers: Customer[];
+  projects?: Project[];
   invoice?: InvoiceWithDetails;
-  defaults: { customer_id: string; issue_date: string; due_date: string; tax_rate_pct: number };
+  defaults: { customer_id: string; project_id?: string; issue_date: string; due_date: string; tax_rate_pct: number };
+  /** Lines to add on open, e.g. project costs the contractor chose to bill. */
+  extraLines?: NewLine[];
 }) {
   const [result, action] = useActionState<ActionResult | null, FormData>(saveInvoiceAction, null);
-  const [lines, setLines] = useState<LineState[]>(() =>
-    invoice && invoice.lines.length
-      ? invoice.lines.map((l, i) => ({ key: i, description: l.description, quantity: String(l.quantity), rate: String(l.rate), taxable: l.taxable }))
-      : [{ key: 0, description: "", quantity: "1", rate: "", taxable: false }],
-  );
+  const [lines, setLines] = useState<LineState[]>(() => {
+    const existing: LineState[] = (invoice?.lines ?? []).map((l, i) => ({
+      key: i,
+      description: l.description,
+      quantity: String(l.quantity),
+      rate: String(l.rate),
+      taxable: l.taxable,
+      expense_id: l.expense_id ?? null,
+    }));
+    const added: LineState[] = extraLines
+      .filter((x) => !x.expense_id || !existing.some((e) => e.expense_id === x.expense_id))
+      .map((l, i) => ({
+        key: existing.length + i,
+        description: l.description,
+        quantity: String(l.quantity),
+        rate: String(l.rate),
+        taxable: l.taxable,
+        expense_id: l.expense_id ?? null,
+      }));
+    const all = [...existing, ...added];
+    return all.length ? all : [blankLine(0)];
+  });
   const [taxPct, setTaxPct] = useState(String(invoice ? invoice.tax_rate * 100 : defaults.tax_rate_pct));
   const [customerId, setCustomerId] = useState(invoice?.customer_id ?? defaults.customer_id);
+  const [projectId, setProjectId] = useState(invoice?.project_id ?? defaults.project_id ?? "");
+  const customerProjects = projects.filter((p) => p.customer_id === customerId);
   const [notes, setNotes] = useState(invoice?.notes ?? "");
   const [voice, setVoice] = useState<VoiceResult | null>(null);
 
@@ -49,6 +77,7 @@ export function InvoiceForm({
           quantity: String(l.quantity),
           rate: l.rate ? String(l.rate) : "",
           taxable: l.taxable,
+          expense_id: null,
         })),
       );
     }
@@ -66,8 +95,8 @@ export function InvoiceForm({
 
   const update = (key: number, patch: Partial<LineState>) =>
     setLines((ls) => ls.map((l) => (l.key === key ? { ...l, ...patch } : l)));
-  const addLine = () => setLines((ls) => [...ls, { key: Date.now(), description: "", quantity: "1", rate: "", taxable: false }]);
-  const removeLine = (key: number) => setLines((ls) => (ls.length > 1 ? ls.filter((l) => l.key !== key) : ls));
+  const addLine = () => setLines((ls) => [...ls, blankLine(Date.now())]);
+  const removeLine = (key: number) => setLines((ls) => (ls.length > 1 ? ls.filter((l) => l.key !== key) : [blankLine(Date.now())]));
 
   return (
     <form action={action} className="space-y-5">
@@ -98,7 +127,16 @@ export function InvoiceForm({
       <div>
         <label htmlFor="customer_id">Customer</label>
         <div className="flex gap-2">
-          <select id="customer_id" name="customer_id" required value={customerId} onChange={(e) => setCustomerId(e.target.value)}>
+          <select
+            id="customer_id"
+            name="customer_id"
+            required
+            value={customerId}
+            onChange={(e) => {
+              setCustomerId(e.target.value);
+              if (!projects.some((p) => p.id === projectId && p.customer_id === e.target.value)) setProjectId("");
+            }}
+          >
             <option value="">Choose a customer…</option>
             {customers.map((c) => (
               <option key={c.id} value={c.id}>
@@ -112,6 +150,22 @@ export function InvoiceForm({
           </Link>
         </div>
       </div>
+
+      {customerProjects.length > 0 ? (
+        <div>
+          <label htmlFor="project_id">Project (optional)</label>
+          <select id="project_id" name="project_id" value={projectId} onChange={(e) => setProjectId(e.target.value)}>
+            <option value="">No project</option>
+            {customerProjects.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
+            ))}
+          </select>
+        </div>
+      ) : (
+        <input type="hidden" name="project_id" value="" />
+      )}
 
       <div className="grid grid-cols-2 gap-3">
         <div>
@@ -128,6 +182,12 @@ export function InvoiceForm({
         <legend className="mb-1 text-sm font-medium text-muted">Line items</legend>
         {lines.map((l, i) => (
           <div key={l.key} className="card space-y-2" data-testid="line-item">
+            <input type="hidden" name="line_expense_id" value={l.expense_id ?? ""} />
+            {l.expense_id && (
+              <p className="text-xs font-medium text-accent" data-testid="line-from-cost">
+                From a project cost
+              </p>
+            )}
             <input
               name="line_description"
               aria-label={`Line ${i + 1} description`}
