@@ -364,7 +364,7 @@ test("scan a receipt: items come in with tax spread, untick what isn't for the j
 
   // deleting one of them keeps the photo for the other two
   page.once("dialog", (d) => d.accept());
-  await row(page, "Drywall screws 1 lb").getByRole("button", { name: "Delete Drywall screws 1 lb" }).click();
+  await row(page, "Drywall screws, 1 lb").getByRole("button", { name: "Delete Drywall screws, 1 lb" }).click();
   await expect(page.getByTestId("expense-row")).toHaveCount(2);
   expect((await page.request.get(hrefs[0]!)).ok()).toBe(true);
   await expect(page.getByTestId("to-bill")).toHaveText("$63.59");
@@ -376,7 +376,7 @@ test("scan a receipt: items come in with tax spread, untick what isn't for the j
   await expect(page.getByTestId("expense-row")).toHaveCount(2);
 
   await scanReceipt({ name: "receipt.pdf", mimeType: "application/pdf", buffer: pdf });
-  await scan.getByLabel("Amount for Joint compound 4.5 gal").fill("20.00");
+  await scan.getByLabel("Amount for Joint compound, 4.5 gal").fill("20.00");
   await scan.getByText("With markup", { exact: true }).click();
   await scan.getByLabel("Markup %").fill("10");
   await scan.getByRole("button", { name: "Add 3 costs" }).click();
