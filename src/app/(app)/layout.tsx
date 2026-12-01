@@ -3,6 +3,7 @@ import { requireContractor } from "@/lib/auth";
 import Link from "next/link";
 import { Settings } from "lucide-react";
 import { BottomNav } from "@/components/nav";
+import { isDemoMode } from "@/lib/mode";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const { contractor } = await requireContractor();
@@ -19,6 +20,11 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           </span>
         </div>
       </header>
+      {isDemoMode && (
+        <p data-testid="demo-banner" className="bg-amber/20 px-4 py-2 text-center text-sm text-navy">
+          Demo with sample data. Changes may reset, and nothing is sent or charged.
+        </p>
+      )}
       <main className="mx-auto w-full max-w-2xl flex-1 px-4 pb-28 pt-4">{children}</main>
       <BottomNav />
     </div>

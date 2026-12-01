@@ -16,6 +16,8 @@ import type {
 } from "@/lib/types";
 import { computeTotals, round2 } from "@/lib/money";
 import { projectTotals } from "@/lib/expenses";
+import { isDemoMode } from "@/lib/mode";
+import { seedDemo } from "./demo-seed";
 
 /**
  * In-memory store used when BILLREADY_TEST_MODE=1.
@@ -37,6 +39,19 @@ interface State {
 
 declare global {
   var __billreadyMemoryState: State | undefined;
+  var __billreadyDemoSeed: Promise<void> | undefined;
+}
+
+/** In demo mode, load the sample business once per server instance. */
+function demoReady(): Promise<void> {
+  if (!isDemoMode) return Promise.resolve();
+  if (!state().contractors.length && !globalThis.__billreadyDemoSeed) {
+    globalThis.__billreadyDemoSeed = seedDemo(memoryStore, state().user.id).catch((err) => {
+      globalThis.__billreadyDemoSeed = undefined;
+      throw err;
+    });
+  }
+  return globalThis.__billreadyDemoSeed ?? Promise.resolve();
 }
 
 function state(): State {
@@ -59,6 +74,7 @@ function state(): State {
 
 export function resetMemoryStore() {
   globalThis.__billreadyMemoryState = undefined;
+  globalThis.__billreadyDemoSeed = undefined;
 }
 
 const now = () => new Date().toISOString();
@@ -163,6 +179,7 @@ function expenseFields(input: NewExpense) {
 
 export const memoryStore: Store = {
   async currentUser() {
+    await demoReady();
     return state().user;
   },
   async contractorForUser(userId) {

@@ -4,6 +4,7 @@ import { getStore } from "@/lib/db";
 import { fmtDateUS, fmtMoney } from "@/lib/money";
 import { startCheckoutAction } from "@/app/actions";
 import { MockCheckout } from "@/components/mock-checkout";
+import { isTestMode } from "@/lib/mode";
 
 /** Public page the customer lands on from the email. No login; the long token is the secret. */
 export default async function PayPage({
@@ -61,7 +62,7 @@ export default async function PayPage({
       {!isPaid && inv.status !== "void" && !inv.contractor.stripe_onboarded && (
         <p className="mt-4 text-center text-sm text-muted">Online payment isn&apos;t set up yet. Please pay by check, or contact {inv.contractor.business_name}.</p>
       )}
-      {mock_checkout && process.env.BILLREADY_TEST_MODE === "1" && <MockCheckout invoiceId={inv.id} amount={due} token={token} />}
+      {mock_checkout && isTestMode && <MockCheckout invoiceId={inv.id} amount={due} token={token} />}
 
       <section className="card mt-6">
         <p className="mb-2 text-sm font-semibold">Bill to: {inv.customer.display_name}</p>
