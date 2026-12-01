@@ -87,11 +87,13 @@ begin
      where id = old.expense_id and invoice_id = old.invoice_id;
   end if;
   if tg_op in ('INSERT', 'UPDATE') and new.expense_id is not null then
-    select e.invoice_id, i.status, i.invoice_number into other_invoice, other_status, other_number
-      from br_expenses e left join br_invoices i on i.id = e.invoice_id
-     where e.id = new.expense_id;
-    if other_invoice is not null and other_invoice <> new.invoice_id and other_status <> 'void' then
-      raise exception 'expense already billed on invoice #%', other_number using errcode = 'P0001';
+    -- Lock the cost first, so two saves at the same moment can't both see it as free.
+    select e.invoice_id into other_invoice from br_expenses e where e.id = new.expense_id for update;
+    if other_invoice is not null and other_invoice <> new.invoice_id then
+      select i.status, i.invoice_number into other_status, other_number from br_invoices i where i.id = other_invoice;
+      if other_status is distinct from 'void' then
+        raise exception 'expense already billed on invoice #%', other_number using errcode = 'P0001';
+      end if;
     end if;
     update br_expenses set invoice_id = new.invoice_id, updated_at = now()
      where id = new.expense_id and contractor_id = new.contractor_id;
@@ -103,6 +105,27 @@ drop trigger if exists br_expense_line_linked on br_invoice_lines;
 create trigger br_expense_line_linked
   after insert or delete or update of expense_id, invoice_id on br_invoice_lines
   for each row execute function br_expense_line_linked();
+
+-- Replace all of an invoice's lines in one step. If any line is refused (for example a cost
+-- already billed elsewhere), nothing changes: the invoice keeps its old lines.
+-- Runs as the signed-in user, so row-level security still decides what they can touch.
+create or replace function br_replace_invoice_lines(p_invoice uuid, p_lines jsonb)
+returns void language plpgsql security invoker set search_path = public as $$
+declare v_contractor uuid;
+begin
+  select contractor_id into v_contractor from br_invoices where id = p_invoice for update;
+  if v_contractor is null then
+    raise exception 'invoice not found' using errcode = 'P0002';
+  end if;
+  delete from br_invoice_lines where invoice_id = p_invoice;
+  insert into br_invoice_lines (invoice_id, contractor_id, "position", description, quantity, rate, amount, taxable, expense_id)
+  select p_invoice, v_contractor, x."position", x.description, x.quantity, x.rate, x.amount, coalesce(x.taxable, false), x.expense_id
+    from jsonb_to_recordset(coalesce(p_lines, '[]'::jsonb))
+      as x("position" integer, description text, quantity numeric, rate numeric, amount numeric, taxable boolean, expense_id uuid)
+   order by x."position";
+end $$;
+revoke all on function br_replace_invoice_lines(uuid, jsonb) from public, anon;
+grant execute on function br_replace_invoice_lines(uuid, jsonb) to authenticated;
 
 -- Voiding an invoice frees its expenses so they can be billed again.
 create or replace function br_invoice_voided_release_expenses()

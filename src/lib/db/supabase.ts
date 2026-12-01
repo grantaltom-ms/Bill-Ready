@@ -78,13 +78,9 @@ async function loadDetails(
   };
 }
 
-async function writeLines(sb: SupabaseClient, inv: Invoice, input: NewInvoice) {
-  const { error: delErr } = await sb.from("br_invoice_lines").delete().eq("invoice_id", inv.id);
-  if (delErr) fail("Could not clear invoice lines", delErr);
-  if (input.lines.length === 0) return;
+/** Replaces the invoice's lines all at once: if any line is refused, the old lines stay. */
+async function writeLines(sb: SupabaseClient, inv: Pick<Invoice, "id">, input: NewInvoice) {
   const rows = input.lines.map((l, i) => ({
-    invoice_id: inv.id,
-    contractor_id: inv.contractor_id,
     position: i,
     description: l.description,
     quantity: l.quantity,
@@ -93,7 +89,7 @@ async function writeLines(sb: SupabaseClient, inv: Invoice, input: NewInvoice) {
     taxable: l.taxable,
     expense_id: l.expense_id ?? null,
   }));
-  const { error } = await sb.from("br_invoice_lines").insert(rows);
+  const { error } = await sb.rpc("br_replace_invoice_lines", { p_invoice: inv.id, p_lines: rows });
   if (error) fail("Could not save invoice lines", error);
 }
 
@@ -232,12 +228,27 @@ export const supabaseStore: Store = {
       .single();
     if (error) fail("Could not create invoice", error);
     const inv = invoiceRow(data);
-    await writeLines(sb, inv, input);
+    try {
+      await writeLines(sb, inv, input);
+    } catch (err) {
+      // A brand-new draft whose lines were refused shouldn't linger as an empty invoice.
+      await sb.from("br_invoices").delete().eq("contractor_id", contractorId).eq("id", inv.id);
+      throw err;
+    }
     return refetchInvoice(sb, inv.id);
   },
 
   async updateInvoice(contractorId, id, input) {
     const sb = await supabaseServer();
+    // Lines first: if they're refused, nothing about the invoice has changed yet.
+    const { data: existing, error: findErr } = await sb
+      .from("br_invoices")
+      .select("id")
+      .eq("contractor_id", contractorId)
+      .eq("id", id)
+      .single();
+    if (findErr) fail("Could not load invoice", findErr);
+    await writeLines(sb, existing as { id: string }, input);
     const { data, error } = await sb
       .from("br_invoices")
       .update({
@@ -254,7 +265,6 @@ export const supabaseStore: Store = {
       .single();
     if (error) fail("Could not update invoice", error);
     const inv = invoiceRow(data);
-    await writeLines(sb, inv, input);
     // Lines trigger recalculates totals, but a tax-rate-only change needs a nudge.
     await sb.rpc("br_recalc_invoice", { inv: inv.id });
     return refetchInvoice(sb, inv.id);
