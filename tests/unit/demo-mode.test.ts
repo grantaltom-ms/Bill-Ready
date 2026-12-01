@@ -14,10 +14,21 @@ describe("mode guard", () => {
     return import("@/lib/mode");
   }
 
-  it("turns demo on for a preview", async () => {
-    const m = await load({ BILLREADY_DEMO: "1", VERCEL_ENV: "preview", BILLREADY_TEST_MODE: "" });
+  it("turns demo on for a preview link by default", async () => {
+    const m = await load({ BILLREADY_DEMO: "", VERCEL_ENV: "preview", BILLREADY_TEST_MODE: "" });
     expect(m.isDemoMode).toBe(true);
     expect(m.isTestMode).toBe(true);
+  });
+
+  it("lets a preview opt out of demo", async () => {
+    const m = await load({ BILLREADY_DEMO: "0", VERCEL_ENV: "preview", BILLREADY_TEST_MODE: "" });
+    expect(m.isDemoMode).toBe(false);
+    expect(m.isTestMode).toBe(false);
+  });
+
+  it("turns demo on anywhere with the flag", async () => {
+    const m = await load({ BILLREADY_DEMO: "1", VERCEL_ENV: "", BILLREADY_TEST_MODE: "" });
+    expect(m.isDemoMode).toBe(true);
   });
 
   it("never runs demo or test mode in production", async () => {
@@ -27,7 +38,7 @@ describe("mode guard", () => {
   });
 
   it("is off when nothing is set", async () => {
-    const m = await load({ BILLREADY_DEMO: "", BILLREADY_TEST_MODE: "", VERCEL_ENV: "preview" });
+    const m = await load({ BILLREADY_DEMO: "", BILLREADY_TEST_MODE: "", VERCEL_ENV: "" });
     expect(m.isDemoMode).toBe(false);
     expect(m.isTestMode).toBe(false);
   });
