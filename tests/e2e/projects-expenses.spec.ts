@@ -266,6 +266,7 @@ test("repeated use: many costs, several invoices, edits and deletes stay consist
 
   // edit one cost's price before billing
   await row(page, "Lumber load 10").getByRole("link", { name: "Edit" }).click();
+  await expect(page).toHaveURL(/\/costs\/[0-9a-f-]+$/);
   await expect(page.getByTestId("expense-form")).toHaveAttribute("data-ready", "true");
   await page.getByLabel("You paid").fill("100");
   await submit(page, "Save cost");
