@@ -187,7 +187,7 @@ test("log costs on a project, bill the chosen ones, and never bill one twice", a
   // The second tab tries to bill the same costs: refused, nothing saved.
   await tab2.locator("#tax_rate").fill("10");
   await submit(tab2, "Save invoice");
-  await expect(tab2.getByRole("alert")).toContainText(`already billed on invoice #${invoiceNumber}`);
+  await expect(tab2.locator(".callout-error")).toContainText(`already billed on invoice #${invoiceNumber}`);
   await expect(tab2).toHaveURL(/\/invoices\/new/);
   await tab2.close();
 
