@@ -177,7 +177,7 @@ export interface ProjectWithCustomer extends Project {
 export interface ProjectSummary extends ProjectWithCustomer {
   cost_total: number;
   unbilled_count: number;
-  unbilled_cost: number;
+  unbilled_charge: number; // what the waiting costs will bill for, markup included
 }
 
 export interface NewProject {

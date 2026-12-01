@@ -308,7 +308,7 @@ export const memoryStore: Store = {
       .sort((a, b) => (a.status === b.status ? b.created_at.localeCompare(a.created_at) : a.status === "active" ? -1 : 1))
       .map((p) => {
         const t = projectTotals(s.expenses.filter((e) => e.project_id === p.id));
-        return { ...withCustomer(p), cost_total: t.cost, unbilled_count: t.unbilledCount, unbilled_cost: t.unbilledCost };
+        return { ...withCustomer(p), cost_total: t.cost, unbilled_count: t.unbilledCount, unbilled_charge: t.unbilledCharge };
       });
   },
   async getProject(contractorId, id) {

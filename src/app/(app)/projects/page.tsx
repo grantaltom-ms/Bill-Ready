@@ -52,7 +52,7 @@ function ProjectList({ projects }: { projects: Awaited<ReturnType<ReturnType<typ
             </div>
             {p.unbilled_count > 0 && (
               <span className="pill shrink-0 bg-amber/20 text-brick">
-                {fmtMoney(p.unbilled_cost)} to bill
+                {fmtMoney(p.unbilled_charge)} to bill
               </span>
             )}
           </Link>

@@ -9,7 +9,7 @@ export default async function Dashboard() {
   const store = getStore();
   const [invoices, projects] = await Promise.all([store.listInvoices(contractor.id), store.listProjects(contractor.id)]);
   const toBill = projects.filter((p) => p.unbilled_count > 0);
-  const toBillCost = toBill.reduce((a, p) => a + p.unbilled_cost, 0);
+  const toBillCost = toBill.reduce((a, p) => a + p.unbilled_charge, 0);
   const today = todayISO();
   const open = invoices.filter((i) => i.status === "sent");
   const outstanding = open.reduce((a, i) => a + (i.total - i.amount_paid), 0);
@@ -34,7 +34,7 @@ export default async function Dashboard() {
       </div>
       {toBill.length > 0 && (
         <Link href={toBill.length === 1 ? `/projects/${toBill[0].id}` : "/projects"} className="card block" data-testid="unbilled-card">
-          <p className="font-semibold">{fmtMoney(toBillCost)} in costs not billed yet</p>
+          <p className="font-semibold">{fmtMoney(toBillCost)} in costs ready to bill</p>
           <p className="text-sm text-muted">
             {toBill.length === 1 ? toBill[0].name : `${toBill.length} projects`} · tap to bill them
           </p>

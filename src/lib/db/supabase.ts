@@ -300,7 +300,7 @@ export const supabaseStore: Store = {
       .map((r) => {
         const p = projectRow(r);
         const t = projectTotals(byProject.get(p.id) ?? []);
-        return { ...p, cost_total: t.cost, unbilled_count: t.unbilledCount, unbilled_cost: t.unbilledCost };
+        return { ...p, cost_total: t.cost, unbilled_count: t.unbilledCount, unbilled_charge: t.unbilledCharge };
       })
       .sort((a, b) => (a.status === b.status ? 0 : a.status === "active" ? -1 : 1));
   },

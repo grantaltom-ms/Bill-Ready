@@ -147,9 +147,9 @@ test("log costs on a project, bill the chosen ones, and never bill one twice", a
 
   // --- the project list shows what's waiting to be billed
   await page.goto("/projects");
-  await expect(page.getByRole("link", { name: /Unit 4 bathroom remodel/ })).toContainText("$530.00 to bill");
+  await expect(page.getByRole("link", { name: /Unit 4 bathroom remodel/ })).toContainText("$610.00 to bill");
   await page.goto("/dashboard");
-  await expect(page.getByTestId("unbilled-card")).toContainText("$530.00 in costs not billed yet");
+  await expect(page.getByTestId("unbilled-card")).toContainText("$610.00 in costs ready to bill");
 
   // --- tick two costs and bill them
   await page.goto(`/projects/${projectId}`);
