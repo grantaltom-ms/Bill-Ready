@@ -123,3 +123,21 @@ describe("costs from one receipt", () => {
     expect(await memoryStore.readReceipt(c.id, path)).not.toBeNull();
   });
 });
+
+describe("Claude requests", () => {
+  // Sonnet 5.5 answers a forced tool_choice ("tool" or "any") with a 400, so neither request may use one.
+  it("receipt reading lets Claude choose the tool, with strict arguments", async () => {
+    const { receiptRequestBody } = await import("@/lib/receipts/reader");
+    const body = receiptRequestBody({ bytes: new Uint8Array([1, 2, 3]), contentType: "application/pdf" });
+    expect(body.tool_choice).toEqual({ type: "auto" });
+    expect(body.tools[0]).toMatchObject({ name: "record_receipt", strict: true, input_schema: { additionalProperties: false } });
+    expect(body.messages[0].content[0]).toMatchObject({ type: "document" });
+  });
+
+  it("voice drafting lets Claude choose the tool, with strict arguments", async () => {
+    const { draftRequestBody } = await import("@/lib/voice/providers");
+    const body = draftRequestBody("notes");
+    expect(body.tool_choice).toEqual({ type: "auto" });
+    expect(body.tools[0]).toMatchObject({ name: "draft_invoice", strict: true, input_schema: { additionalProperties: false } });
+  });
+});

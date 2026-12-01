@@ -56,8 +56,10 @@ function expenseFields(input: NewExpense) {
 /** One scanned receipt can back several costs; only remove the file when none point at it. */
 async function dropReceiptIfUnused(sb: Awaited<ReturnType<typeof supabaseServer>>, contractorId: string, path: string | null) {
   if (!path) return;
-  const { data } = await sb.from("br_expenses").select("id").eq("contractor_id", contractorId).eq("receipt_path", path).limit(1);
-  if (!data || data.length === 0) await sb.storage.from(RECEIPTS_BUCKET).remove([path]);
+  const { data, error } = await sb.from("br_expenses").select("id").eq("contractor_id", contractorId).eq("receipt_path", path).limit(1);
+  // If the check fails, keep the file: a stray file costs little, a missing receipt can't be recovered.
+  if (error || !data) return;
+  if (data.length === 0) await sb.storage.from(RECEIPTS_BUCKET).remove([path]);
 }
 
 function contractorRow(r: Record<string, unknown>): Contractor {
