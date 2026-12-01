@@ -11,6 +11,7 @@ import { supabaseServer } from "@/lib/supabase/server";
 import { isTestMode } from "@/lib/db";
 import { requestOrigin } from "@/lib/origin";
 import { friendlyAuthError } from "@/lib/auth-messages";
+import { readReceiptFile, READABLE_RECEIPT_TYPES, type ReceiptReading } from "@/lib/receipts/reader";
 
 export type ActionResult = { ok: true; message?: string } | { ok: false; error: string };
 
@@ -413,6 +414,104 @@ export async function deleteExpenseAction(expenseId: string): Promise<ActionResu
   revalidatePath(`/projects/${e.project_id}`);
   revalidatePath("/projects");
   return { ok: true, message: "Cost deleted" };
+}
+
+// ---------- receipt scanning
+
+/** The receipt from a scan form, checked for type and size. */
+function receiptFrom(form: FormData): { file: File } | { error: string } {
+  const f = form.get("receipt");
+  if (!(f instanceof File) || f.size === 0) return { error: "Pick a receipt photo or PDF first" };
+  if (!(READABLE_RECEIPT_TYPES as readonly string[]).includes(f.type) || !RECEIPT_TYPES[f.type]) {
+    return { error: "Receipts can be a photo (JPG or PNG) or a PDF" };
+  }
+  if (f.size > MAX_RECEIPT_BYTES) return { error: "That receipt file is too big. Try a photo instead of a scan." };
+  return { file: f };
+}
+
+export type ReceiptReadResult = { ok: true; reading: ReceiptReading } | { ok: false; error: string };
+
+/** Step 1: read the items off a receipt. Nothing is saved yet. */
+export async function readReceiptAction(form: FormData): Promise<ReceiptReadResult> {
+  const { contractor } = await requireContractor();
+  const projectId = String(form.get("project_id") ?? "");
+  if (!(await getStore().getProject(contractor.id, projectId))) return { ok: false, error: "That project wasn't found" };
+  const got = receiptFrom(form);
+  if ("error" in got) return { ok: false, error: got.error };
+  try {
+    const reading = await readReceiptFile({ bytes: new Uint8Array(await got.file.arrayBuffer()), contentType: got.file.type });
+    return { ok: true, reading };
+  } catch (err) {
+    console.error("receipt read failed", err);
+    return { ok: false, error: "Couldn't read that receipt. Try a clearer, flatter photo, or add the costs by hand." };
+  }
+}
+
+const receiptItemsSchema = z.object({
+  expense_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Pick the date you paid"),
+  vendor: optStr(120),
+  pricing: z.enum(["cost", "markup", "none"]),
+  markup_pct: z.coerce.number().min(0, "Markup can't be negative").max(1000, "Markup looks too high"),
+  taxable: z.boolean(),
+  items: z
+    .array(
+      z.object({
+        description: str(500).min(1, "Every item needs a name"),
+        amount: z.coerce.number({ message: "Every item needs an amount" }).min(0, "Amounts can't be negative").max(10_000_000),
+      }),
+    )
+    .min(1, "Tick at least one item to add")
+    .max(100, "That's more items than one receipt can hold"),
+});
+
+/** Step 2: add the items the contractor kept as costs on the job, all sharing the receipt. */
+export async function addReceiptItemsAction(form: FormData): Promise<ActionResult> {
+  const { contractor } = await requireContractor();
+  let items: unknown;
+  try {
+    items = JSON.parse(String(form.get("items") ?? "[]"));
+  } catch {
+    return { ok: false, error: "Something went wrong with the item list. Try again." };
+  }
+  const parsed = receiptItemsSchema
+    .refine((v) => v.pricing !== "markup" || v.markup_pct > 0, { message: "Enter a markup percent", path: ["markup_pct"] })
+    .safeParse({
+      expense_date: form.get("expense_date"),
+      vendor: form.get("vendor"),
+      pricing: form.get("pricing") ?? "cost",
+      markup_pct: form.get("markup_pct") || 0,
+      taxable: form.get("taxable") === "on",
+      items,
+    });
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0].message };
+  const got = receiptFrom(form);
+  if ("error" in got) return { ok: false, error: got.error };
+
+  const store = getStore();
+  const project = await store.getProject(contractor.id, String(form.get("project_id") ?? ""));
+  if (!project) return { ok: false, error: "That project wasn't found" };
+
+  const v = parsed.data;
+  const billable = v.pricing !== "none";
+  await store.addReceiptCosts(
+    contractor.id,
+    project.id,
+    v.items.map((i) => ({
+      expense_date: v.expense_date,
+      vendor: v.vendor ?? null,
+      description: i.description,
+      amount: i.amount,
+      billable,
+      markup_pct: v.pricing === "markup" ? v.markup_pct : 0,
+      taxable: billable && v.taxable,
+      source: "receipt_scan" as const,
+    })),
+    { bytes: new Uint8Array(await got.file.arrayBuffer()), contentType: got.file.type, ext: RECEIPT_TYPES[got.file.type] },
+  );
+  revalidatePath(`/projects/${project.id}`);
+  revalidatePath("/projects");
+  const n = v.items.length;
+  return { ok: true, message: `Added ${n} ${n === 1 ? "cost" : "costs"} from the receipt` };
 }
 
 /** Project page → invoice form, with the chosen costs already turned into lines. */

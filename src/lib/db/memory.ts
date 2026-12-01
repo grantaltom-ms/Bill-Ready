@@ -42,6 +42,11 @@ declare global {
   var __billreadyDemoSeed: Promise<void> | undefined;
 }
 
+/** One scanned receipt can back several costs; only remove the file when none point at it. */
+function dropReceiptIfUnused(path: string | null) {
+  if (path && !state().expenses.some((x) => x.receipt_path === path)) state().receipts.delete(path);
+}
+
 /** In demo mode, load the sample business once per server instance. */
 function demoReady(): Promise<void> {
   if (!isDemoMode) return Promise.resolve();
@@ -400,17 +405,37 @@ export const memoryStore: Store = {
     if (!e) return;
     s.expenses = s.expenses.filter((x) => x !== e);
     for (const l of s.lines) if (l.expense_id === id) l.expense_id = null;
-    if (e.receipt_path) s.receipts.delete(e.receipt_path);
+    dropReceiptIfUnused(e.receipt_path);
   },
   async saveReceipt(contractorId, expenseId, file) {
     const s = state();
     const e = s.expenses.find((x) => x.id === expenseId && x.contractor_id === contractorId);
     if (!e) throw new Error("Expense not found");
-    if (e.receipt_path) s.receipts.delete(e.receipt_path);
+    const old = e.receipt_path;
     const path = `${contractorId}/${expenseId}-${Date.now()}.${file.ext}`;
     s.receipts.set(path, { bytes: file.bytes, contentType: file.contentType });
     e.receipt_path = path;
+    dropReceiptIfUnused(old);
     return path;
+  },
+  async addReceiptCosts(contractorId, projectId, inputs, file) {
+    const s = state();
+    const path = `${contractorId}/receipt-${randomUUID()}.${file.ext}`;
+    s.receipts.set(path, { bytes: file.bytes, contentType: file.contentType });
+    const made = inputs.map<Expense>((input) => ({
+      id: randomUUID(),
+      contractor_id: contractorId,
+      project_id: projectId,
+      ...expenseFields(input),
+      source: input.source ?? "receipt_scan",
+      source_ref: input.source_ref ?? null,
+      receipt_path: path,
+      invoice_id: null,
+      created_at: now(),
+      updated_at: now(),
+    }));
+    s.expenses.push(...made);
+    return made;
   },
   async readReceipt(contractorId, path) {
     if (!path.startsWith(`${contractorId}/`)) return null;

@@ -53,6 +53,13 @@ function expenseFields(input: NewExpense) {
   };
 }
 
+/** One scanned receipt can back several costs; only remove the file when none point at it. */
+async function dropReceiptIfUnused(sb: Awaited<ReturnType<typeof supabaseServer>>, contractorId: string, path: string | null) {
+  if (!path) return;
+  const { data } = await sb.from("br_expenses").select("id").eq("contractor_id", contractorId).eq("receipt_path", path).limit(1);
+  if (!data || data.length === 0) await sb.storage.from(RECEIPTS_BUCKET).remove([path]);
+}
+
 function contractorRow(r: Record<string, unknown>): Contractor {
   return { ...r, default_tax_rate: num(r.default_tax_rate) } as Contractor;
 }
@@ -407,7 +414,7 @@ export const supabaseStore: Store = {
     const { data } = await sb.from("br_expenses").select("receipt_path").eq("contractor_id", contractorId).eq("id", id).maybeSingle();
     const { error } = await sb.from("br_expenses").delete().eq("contractor_id", contractorId).eq("id", id);
     if (error) fail("Could not delete expense", error);
-    if (data?.receipt_path) await sb.storage.from(RECEIPTS_BUCKET).remove([data.receipt_path]);
+    await dropReceiptIfUnused(sb, contractorId, data?.receipt_path ?? null);
   },
 
   async saveReceipt(contractorId, expenseId, file) {
@@ -423,8 +430,34 @@ export const supabaseStore: Store = {
     if (upErr) fail("Could not upload receipt", upErr);
     const { error } = await sb.from("br_expenses").update({ receipt_path: path }).eq("contractor_id", contractorId).eq("id", expenseId);
     if (error) fail("Could not attach receipt", error);
-    if (existing?.receipt_path) await sb.storage.from(RECEIPTS_BUCKET).remove([existing.receipt_path]);
+    await dropReceiptIfUnused(sb, contractorId, existing?.receipt_path ?? null);
     return path;
+  },
+
+  async addReceiptCosts(contractorId, projectId, inputs, file) {
+    const sb = await supabaseServer();
+    const path = `${contractorId}/receipt-${crypto.randomUUID()}.${file.ext}`;
+    const { error: upErr } = await sb.storage.from(RECEIPTS_BUCKET).upload(path, file.bytes, { contentType: file.contentType });
+    if (upErr) fail("Could not upload receipt", upErr);
+    // One insert, so the receipt's items are added together or not at all.
+    const { data, error } = await sb
+      .from("br_expenses")
+      .insert(
+        inputs.map((input) => ({
+          contractor_id: contractorId,
+          project_id: projectId,
+          ...expenseFields(input),
+          source: input.source ?? "receipt_scan",
+          source_ref: input.source_ref ?? null,
+          receipt_path: path,
+        })),
+      )
+      .select("*");
+    if (error) {
+      await sb.storage.from(RECEIPTS_BUCKET).remove([path]);
+      fail("Could not save the receipt's costs", error);
+    }
+    return (data ?? []).map(expenseRow);
   },
 
   async readReceipt(contractorId, path) {

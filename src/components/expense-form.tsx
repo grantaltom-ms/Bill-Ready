@@ -6,8 +6,8 @@ import { FormMessage, SubmitButton } from "@/components/forms";
 import { billedAmount } from "@/lib/expenses";
 import { fmtMoney, todayISO } from "@/lib/money";
 import type { Expense } from "@/lib/types";
-
-type Pricing = "cost" | "markup" | "none";
+import { PricingChoice, type Pricing } from "@/components/pricing-choice";
+import { shrinkImage } from "@/lib/shrink-image";
 
 /** The global input style makes every input full width; a checkbox needs its own size. */
 const CHECKBOX = { width: 18, height: 18, padding: 0 } as const;
@@ -80,31 +80,7 @@ export function ExpenseForm({ projectId, expense, defaultMarkup = 15 }: { projec
         />
       </div>
 
-      <fieldset>
-        <legend className="mb-1 text-sm font-medium">Bill the customer</legend>
-        <input type="hidden" name="pricing" value={pricing} />
-        <div className="grid grid-cols-3 gap-2">
-          {(
-            [
-              ["cost", "At cost"],
-              ["markup", "With markup"],
-              ["none", "Don't bill"],
-            ] as const
-          ).map(([value, label]) => (
-            <button
-              key={value}
-              type="button"
-              aria-pressed={pricing === value}
-              onClick={() => setPricing(value)}
-              className={`min-w-0 rounded border px-2 py-2 text-center text-sm ${
-                pricing === value ? "border-evergreen bg-accent-soft font-semibold text-evergreen" : "border-line text-muted"
-              }`}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-      </fieldset>
+      <PricingChoice value={pricing} onChange={setPricing} />
 
       {pricing === "markup" && (
         <div>
@@ -166,22 +142,4 @@ export function ExpenseForm({ projectId, expense, defaultMarkup = 15 }: { projec
       <SubmitButton pendingText={resizing ? "Preparing photo…" : "Saving…"}>{expense ? "Save cost" : "Add cost"}</SubmitButton>
     </form>
   );
-}
-
-/** Phone photos are often 5–10 MB. Shrink to about 2000px wide JPEG so uploads stay small. */
-async function shrinkImage(file: File): Promise<File> {
-  if (!/^image\/(jpeg|png|webp)$/.test(file.type) || file.size < 1_500_000) return file;
-  try {
-    const bitmap = await createImageBitmap(file);
-    const scale = Math.min(1, 2000 / Math.max(bitmap.width, bitmap.height));
-    const canvas = document.createElement("canvas");
-    canvas.width = Math.round(bitmap.width * scale);
-    canvas.height = Math.round(bitmap.height * scale);
-    canvas.getContext("2d")?.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.8));
-    if (!blob || blob.size >= file.size) return file;
-    return new File([blob], file.name.replace(/\.\w+$/, "") + ".jpg", { type: "image/jpeg" });
-  } catch {
-    return file;
-  }
 }

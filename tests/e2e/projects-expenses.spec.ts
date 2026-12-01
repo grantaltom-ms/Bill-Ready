@@ -316,3 +316,86 @@ test("repeated use: many costs, several invoices, edits and deletes stay consist
   await page.goto(`/projects/${kitchenId}`);
   await expect(page.getByRole("link", { name: /\$570\.00/ })).toBeVisible();
 });
+
+test("scan a receipt: items come in with tax spread, untick what isn't for the job, repeat", async ({ page }) => {
+  await signIn(page);
+  const deckId = await newProject(page, customerId, "Unit 9 deck repair");
+  const scan = page.getByTestId("receipt-scan");
+  await expect(scan).toHaveAttribute("data-ready", "true");
+
+  const png = Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+    "base64",
+  );
+  const pdf = Buffer.from("%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n");
+
+  // Test mode reads every receipt as the same sample: four items, $86.59 with tax.
+  async function scanReceipt(file: { name: string; mimeType: string; buffer: Buffer }) {
+    await page.getByTestId("receipt-scan-input").setInputFiles(file);
+    await expect(page.getByTestId("scan-item")).toHaveCount(4);
+    await expect(scan.getByLabel("Where from")).toHaveValue("Home Depot");
+    await expect(page.getByTestId("scan-total")).toContainText("Adding 4 of 4 items: $86.59 of the $86.59 receipt");
+    await expect(scan.getByLabel("Amount for 2x4 stud, 8 ft (x10)")).toHaveValue("45.43");
+    // the candy bar isn't for the job
+    await scan.getByLabel("Add Candy bar").uncheck();
+    await expect(page.getByTestId("scan-total")).toContainText("Adding 3 of 4 items: $84.51");
+  }
+
+  // --- first receipt: a photo, billed at cost
+  await scanReceipt({ name: "receipt.png", mimeType: "image/png", buffer: png });
+  await scan.getByRole("button", { name: "Add 3 costs" }).click();
+  await expect(scan.getByRole("status")).toContainText("Added 3 costs from the receipt");
+  await expect(page.getByTestId("scan-item")).toHaveCount(0);
+  await expect(page.getByTestId("expense-row")).toHaveCount(3);
+  await expect(row(page, "Candy bar")).toHaveCount(0);
+  await expect(row(page, "2x4 stud, 8 ft (x10)")).toContainText("$45.43");
+  await expect(page.getByTestId("to-bill")).toHaveText("$84.51");
+
+  // all three point at the one stored photo
+  const hrefs = await page.getByTestId("expense-row").getByRole("link", { name: "Receipt" }).evaluateAll((as) =>
+    as.map((a) => a.getAttribute("href")),
+  );
+  expect(hrefs).toHaveLength(3);
+  for (const h of hrefs) {
+    const res = await page.request.get(h!);
+    expect(res.ok()).toBe(true);
+    expect(res.headers()["content-type"]).toBe("image/png");
+  }
+
+  // deleting one of them keeps the photo for the other two
+  page.once("dialog", (d) => d.accept());
+  await row(page, "Drywall screws 1 lb").getByRole("button", { name: "Delete Drywall screws 1 lb" }).click();
+  await expect(page.getByTestId("expense-row")).toHaveCount(2);
+  expect((await page.request.get(hrefs[0]!)).ok()).toBe(true);
+  await expect(page.getByTestId("to-bill")).toHaveText("$63.59");
+
+  // --- second receipt: a PDF, with a markup, one amount fixed by hand, then cancelled once
+  await scanReceipt({ name: "receipt.pdf", mimeType: "application/pdf", buffer: pdf });
+  await scan.getByRole("button", { name: "Cancel" }).click();
+  await expect(page.getByTestId("scan-item")).toHaveCount(0);
+  await expect(page.getByTestId("expense-row")).toHaveCount(2);
+
+  await scanReceipt({ name: "receipt.pdf", mimeType: "application/pdf", buffer: pdf });
+  await scan.getByLabel("Amount for Joint compound 4.5 gal").fill("20.00");
+  await scan.getByText("With markup", { exact: true }).click();
+  await scan.getByLabel("Markup %").fill("10");
+  await scan.getByRole("button", { name: "Add 3 costs" }).click();
+  await expect(scan.getByRole("status")).toContainText("Added 3 costs from the receipt");
+  await expect(page.getByTestId("expense-row")).toHaveCount(5);
+  // 63.59 + 49.97 + 23.01 + 22.00 (each line marked up 10% and rounded)
+  await expect(page.getByTestId("to-bill")).toHaveText("$158.57");
+
+  // --- a file that isn't a receipt is turned away, nothing added
+  await page.getByTestId("receipt-scan-input").setInputFiles({ name: "notes.txt", mimeType: "text/plain", buffer: Buffer.from("hi") });
+  await expect(scan.locator(".callout-error")).toBeVisible();
+  await expect(page.getByTestId("expense-row")).toHaveCount(5);
+
+  // --- scanned costs bill like any other
+  await page.getByRole("button", { name: "Bill selected costs" }).click();
+  await expect(page.getByTestId("line-item")).toHaveCount(5);
+  await submit(page, "Save invoice");
+  await expect(page.getByTestId("balance-due")).toHaveText("$158.57");
+  await page.goto(`/projects/${deckId}`);
+  await expect(page.getByTestId("to-bill")).toHaveText("$0.00");
+  await expectNoSideways(page);
+});

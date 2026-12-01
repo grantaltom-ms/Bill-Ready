@@ -7,6 +7,7 @@ import { fmtMoney } from "@/lib/money";
 import { StatusPill } from "@/components/status";
 import { ExpenseForm } from "@/components/expense-form";
 import { ExpenseList } from "@/components/expense-list";
+import { ReceiptScan } from "@/components/receipt-scan";
 import { ProjectForm } from "@/components/project-form";
 
 export default async function ProjectPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ pick?: string }> }) {
@@ -60,7 +61,12 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
       </section>
 
       <section className="card">
-        <h2 className="mb-3 font-medium">Add a cost</h2>
+        <h2 className="mb-2 font-medium">Scan a receipt</h2>
+        <ReceiptScan projectId={project.id} />
+      </section>
+
+      <section className="card">
+        <h2 className="mb-3 font-medium">Add a cost by hand</h2>
         <ExpenseForm projectId={project.id} />
       </section>
 

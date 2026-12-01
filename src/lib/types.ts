@@ -133,7 +133,7 @@ export interface SessionUser {
 
 export type ProjectStatus = "active" | "done";
 /** Where an expense came from. Only "manual" exists today; feeds come later. */
-export type ExpenseSource = "manual" | "bank_feed" | "card_feed" | "whatsapp";
+export type ExpenseSource = "manual" | "receipt_scan" | "bank_feed" | "card_feed" | "whatsapp";
 
 export interface Project {
   id: string;

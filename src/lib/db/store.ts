@@ -53,6 +53,11 @@ export interface Store {
   deleteExpense(contractorId: string, id: string): Promise<void>;
   /** Store a receipt photo/PDF and point the expense at it. Replaces any earlier receipt. */
   saveReceipt(contractorId: string, expenseId: string, file: { bytes: Uint8Array; contentType: string; ext: string }): Promise<string>;
+  /**
+   * Add several costs from one scanned receipt in one go (all or none), each pointing at the
+   * same stored receipt file.
+   */
+  addReceiptCosts(contractorId: string, projectId: string, inputs: NewExpense[], file: { bytes: Uint8Array; contentType: string; ext: string }): Promise<Expense[]>;
   readReceipt(contractorId: string, path: string): Promise<{ bytes: Uint8Array; contentType: string } | null>;
 
   // --- unauthenticated / service-role access (public pay page, webhooks)

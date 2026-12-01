@@ -50,7 +50,7 @@ create table if not exists br_expenses (
   billable boolean not null default true,                      -- false = job cost only, never on an invoice
   markup_pct numeric(7,3) not null default 0 check (markup_pct >= 0 and markup_pct <= 1000), -- 0 = pass through at cost
   taxable boolean not null default false,
-  source text not null default 'manual' check (source in ('manual', 'bank_feed', 'card_feed', 'whatsapp')),
+  source text not null default 'manual' check (source in ('manual', 'receipt_scan', 'bank_feed', 'card_feed', 'whatsapp')),
   source_ref text,                                             -- id from the feed, so the same transaction isn't added twice
   receipt_path text,                                           -- object path in the br-receipts storage bucket
   invoice_id uuid references br_invoices(id) on delete set null, -- the live invoice this cost is billed on
