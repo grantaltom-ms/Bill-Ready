@@ -125,10 +125,12 @@ const lineSchema = z.object({
   quantity: z.coerce.number().positive("Quantity must be greater than 0"),
   rate: z.coerce.number().min(0),
   taxable: z.boolean(),
+  expense_id: z.string().uuid().nullable(),
 });
 
 const invoiceSchema = z.object({
   customer_id: z.string().min(1, "Pick a customer"),
+  project_id: z.string().uuid().nullable(),
   issue_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Invoice date is required"),
   due_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Due date is required"),
   tax_rate: z.coerce.number().min(0).max(100),
@@ -141,12 +143,14 @@ function parseLines(form: FormData) {
   const qtys = form.getAll("line_quantity").map(String);
   const rates = form.getAll("line_rate").map(String);
   const taxIdx = new Set(form.getAll("line_taxable").map(String));
+  const expenseIds = form.getAll("line_expense_id").map(String);
   return descs
     .map((description, i) => ({
       description,
       quantity: qtys[i],
       rate: rates[i],
       taxable: taxIdx.has(String(i)),
+      expense_id: expenseIds[i] ? expenseIds[i] : null,
     }))
     .filter((l) => l.description.trim() !== "" || l.rate.trim() !== "");
 }
@@ -155,6 +159,7 @@ export async function saveInvoiceAction(_prev: ActionResult | null, form: FormDa
   const { contractor } = await requireContractor();
   const parsed = invoiceSchema.safeParse({
     customer_id: form.get("customer_id"),
+    project_id: String(form.get("project_id") ?? "") || null,
     issue_date: form.get("issue_date"),
     due_date: form.get("due_date"),
     tax_rate: form.get("tax_rate"),
@@ -165,11 +170,52 @@ export async function saveInvoiceAction(_prev: ActionResult | null, form: FormDa
   const input = { ...parsed.data, tax_rate: parsed.data.tax_rate / 100 };
   const id = String(form.get("id") ?? "");
   const store = getStore();
-  const inv = id
-    ? await store.updateInvoice(contractor.id, id, input)
-    : await store.createInvoice(contractor.id, input);
+
+  if (input.project_id) {
+    const project = await store.getProject(contractor.id, input.project_id);
+    if (!project) return { ok: false, error: "That project wasn't found" };
+    if (project.customer_id !== input.customer_id) return { ok: false, error: "That project belongs to a different customer" };
+  }
+  const problem = await checkExpenseLines(contractor.id, id || null, input.lines);
+  if (problem) return { ok: false, error: problem };
+
+  let inv;
+  try {
+    inv = id ? await store.updateInvoice(contractor.id, id, input) : await store.createInvoice(contractor.id, input);
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : "";
+    if (msg.includes("already billed")) return { ok: false, error: `A cost on this invoice is ${msg.slice(msg.indexOf("already billed"))}` };
+    throw err;
+  }
   revalidatePath("/invoices");
+  revalidatePath("/projects");
+  if (inv.project_id) revalidatePath(`/projects/${inv.project_id}`);
   redirect(`/invoices/${inv.id}`);
+}
+
+/**
+ * Before any lines are rewritten: every cost on the invoice must be this contractor's,
+ * meant to be billed, used once, and not already on another live invoice.
+ */
+async function checkExpenseLines(
+  contractorId: string,
+  invoiceId: string | null,
+  lines: { expense_id: string | null }[],
+): Promise<string | null> {
+  const ids = lines.map((l) => l.expense_id).filter((x): x is string => !!x);
+  if (ids.length === 0) return null;
+  if (new Set(ids).size !== ids.length) return "The same cost is on this invoice twice";
+  const store = getStore();
+  const expenses = await store.getExpenses(contractorId, ids);
+  if (expenses.length !== ids.length) return "A cost on this invoice no longer exists";
+  for (const e of expenses) {
+    if (!e.billable) return `"${e.description}" is marked as not billed`;
+    if (e.invoice_id && e.invoice_id !== invoiceId) {
+      const other = await store.getInvoice(contractorId, e.invoice_id);
+      if (other && other.status !== "void") return `"${e.description}" is already billed on invoice #${other.invoice_number}`;
+    }
+  }
+  return null;
 }
 
 export async function sendInvoiceAction(invoiceId: string): Promise<ActionResult> {
@@ -199,9 +245,12 @@ export async function markSentAction(invoiceId: string): Promise<ActionResult> {
 
 export async function voidInvoiceAction(invoiceId: string): Promise<ActionResult> {
   const { contractor } = await requireContractor();
-  await getStore().setInvoiceStatus(contractor.id, invoiceId, "void");
+  const store = getStore();
+  const inv = await store.getInvoice(contractor.id, invoiceId);
+  await store.setInvoiceStatus(contractor.id, invoiceId, "void");
   revalidatePath(`/invoices/${invoiceId}`);
   revalidatePath("/invoices");
+  if (inv?.project_id) revalidatePath(`/projects/${inv.project_id}`);
   return { ok: true };
 }
 
@@ -239,4 +288,144 @@ export async function startCheckoutAction(token: string) {
     stripe_payment_url: url,
   });
   redirect(url);
+}
+
+// ---------- projects
+
+const projectSchema = z.object({
+  customer_id: z.string().uuid("Pick a customer"),
+  name: str(120).min(1, "Give the project a name"),
+  site_address: optStr(400),
+  status: z.enum(["active", "done"]).default("active"),
+  notes: optStr(2000),
+});
+
+export async function saveProjectAction(_prev: ActionResult | null, form: FormData): Promise<ActionResult> {
+  const { contractor } = await requireContractor();
+  const parsed = projectSchema.safeParse({
+    customer_id: form.get("customer_id"),
+    name: form.get("name"),
+    site_address: form.get("site_address"),
+    status: form.get("status") || undefined,
+    notes: form.get("notes"),
+  });
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0].message };
+  const store = getStore();
+  if (!(await store.getCustomer(contractor.id, parsed.data.customer_id))) return { ok: false, error: "Pick a customer" };
+  const id = String(form.get("id") ?? "");
+  const p = id
+    ? await store.updateProject(contractor.id, id, parsed.data)
+    : await store.createProject(contractor.id, parsed.data);
+  revalidatePath("/projects");
+  revalidatePath(`/projects/${p.id}`);
+  if (id) return { ok: true, message: "Saved" };
+  redirect(`/projects/${p.id}`);
+}
+
+// ---------- expenses
+
+const RECEIPT_TYPES: Record<string, string> = {
+  "image/jpeg": "jpg",
+  "image/png": "png",
+  "image/webp": "webp",
+  "image/heic": "heic",
+  "application/pdf": "pdf",
+};
+const MAX_RECEIPT_BYTES = 4 * 1024 * 1024;
+
+const expenseSchema = z
+  .object({
+    expense_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Pick the date you paid"),
+    vendor: optStr(120),
+    description: str(500).min(1, "Say what the cost was for"),
+    amount: z.coerce.number({ message: "Enter what you paid" }).min(0, "Amount can't be negative").max(10_000_000),
+    pricing: z.enum(["cost", "markup", "none"]),
+    markup_pct: z.coerce.number().min(0, "Markup can't be negative").max(1000, "Markup looks too high"),
+    taxable: z.boolean(),
+  })
+  .refine((v) => v.pricing !== "markup" || v.markup_pct > 0, { message: "Enter a markup percent", path: ["markup_pct"] });
+
+export async function saveExpenseAction(_prev: ActionResult | null, form: FormData): Promise<ActionResult> {
+  const { contractor } = await requireContractor();
+  const parsed = expenseSchema.safeParse({
+    expense_date: form.get("expense_date"),
+    vendor: form.get("vendor"),
+    description: form.get("description"),
+    amount: String(form.get("amount") ?? "").replace(/[$,\s]/g, "") || undefined,
+    pricing: form.get("pricing") ?? "cost",
+    markup_pct: form.get("markup_pct") || 0,
+    taxable: form.get("taxable") === "on",
+  });
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0].message };
+  const { pricing, ...v } = parsed.data;
+  const input = {
+    ...v,
+    billable: pricing !== "none",
+    markup_pct: pricing === "markup" ? v.markup_pct : 0,
+    taxable: pricing === "none" ? false : v.taxable,
+  };
+
+  const receipt = form.get("receipt");
+  const file = receipt instanceof File && receipt.size > 0 ? receipt : null;
+  if (file && !RECEIPT_TYPES[file.type]) return { ok: false, error: "Receipts can be a photo (JPG, PNG, HEIC) or a PDF" };
+  if (file && file.size > MAX_RECEIPT_BYTES) return { ok: false, error: "That receipt file is too big. Try a photo instead of a scan." };
+
+  const store = getStore();
+  const id = String(form.get("id") ?? "");
+  const projectId = String(form.get("project_id") ?? "");
+  const project = await store.getProject(contractor.id, projectId);
+  if (!project) return { ok: false, error: "That project wasn't found" };
+
+  let expenseId = id;
+  if (id) {
+    const [existing] = await store.getExpenses(contractor.id, [id]);
+    if (!existing) return { ok: false, error: "That cost wasn't found" };
+    if (existing.invoice_id && (existing.amount !== input.amount || existing.markup_pct !== input.markup_pct || existing.taxable !== input.taxable || !input.billable)) {
+      return { ok: false, error: "This cost is already on an invoice. Remove it from the invoice first, then change the price." };
+    }
+    await store.updateExpense(contractor.id, id, input);
+  } else {
+    expenseId = (await store.createExpense(contractor.id, project.id, { ...input, source: "manual" })).id;
+  }
+  if (file) {
+    await store.saveReceipt(contractor.id, expenseId, {
+      bytes: new Uint8Array(await file.arrayBuffer()),
+      contentType: file.type,
+      ext: RECEIPT_TYPES[file.type],
+    });
+  }
+  revalidatePath(`/projects/${project.id}`);
+  revalidatePath("/projects");
+  if (id) redirect(`/projects/${project.id}`);
+  return { ok: true, message: "Cost added" };
+}
+
+export async function deleteExpenseAction(expenseId: string): Promise<ActionResult> {
+  const { contractor } = await requireContractor();
+  const store = getStore();
+  const [e] = await store.getExpenses(contractor.id, [expenseId]);
+  if (!e) return { ok: false, error: "That cost wasn't found" };
+  if (e.invoice_id) {
+    const inv = await store.getInvoice(contractor.id, e.invoice_id);
+    return { ok: false, error: `This cost is on invoice #${inv?.invoice_number ?? ""}. Remove it from the invoice first.` };
+  }
+  await store.deleteExpense(contractor.id, expenseId);
+  revalidatePath(`/projects/${e.project_id}`);
+  revalidatePath("/projects");
+  return { ok: true, message: "Cost deleted" };
+}
+
+/** Project page → invoice form, with the chosen costs already turned into lines. */
+export async function billExpensesAction(form: FormData) {
+  const { contractor } = await requireContractor();
+  const projectId = String(form.get("project_id") ?? "");
+  const ids = form.getAll("expense_id").map(String).filter(Boolean);
+  const target = String(form.get("target") ?? "new");
+  if (ids.length === 0) redirect(`/projects/${projectId}?pick=none`);
+  const qs = `expenses=${ids.join(",")}`;
+  if (target !== "new") {
+    const inv = await getStore().getInvoice(contractor.id, target);
+    if (inv && inv.status === "draft") redirect(`/invoices/${inv.id}/edit?${qs}`);
+  }
+  redirect(`/invoices/new?project=${projectId}&${qs}`);
 }

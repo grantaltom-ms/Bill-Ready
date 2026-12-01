@@ -10,6 +10,8 @@ const nextConfig: NextConfig = {
     },
   },
   serverExternalPackages: ["@react-pdf/renderer"],
+  // Receipt photos are shrunk on the phone first; this leaves room for a PDF receipt.
+  experimental: { serverActions: { bodySizeLimit: "4.5mb" } },
 };
 
 export default nextConfig;

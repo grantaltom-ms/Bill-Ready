@@ -3,6 +3,10 @@ import type { Store } from "./store";
 import type {
   Contractor,
   Customer,
+  Expense,
+  NewExpense,
+  Project,
+  ProjectWithCustomer,
   Invoice,
   InvoiceLine,
   InvoiceWithDetails,
@@ -11,6 +15,7 @@ import type {
   SessionUser,
 } from "@/lib/types";
 import { computeTotals, round2 } from "@/lib/money";
+import { projectTotals } from "@/lib/expenses";
 
 /**
  * In-memory store used when BILLREADY_TEST_MODE=1.
@@ -25,6 +30,9 @@ interface State {
   lines: InvoiceLine[];
   payments: Payment[];
   stripeEvents: Set<string>;
+  projects: Project[];
+  expenses: Expense[];
+  receipts: Map<string, { bytes: Uint8Array; contentType: string }>;
 }
 
 declare global {
@@ -41,6 +49,9 @@ function state(): State {
       lines: [],
       payments: [],
       stripeEvents: new Set(),
+      projects: [],
+      expenses: [],
+      receipts: new Map(),
     };
   }
   return globalThis.__billreadyMemoryState;
@@ -85,10 +96,31 @@ function details(inv: Invoice): InvoiceWithDetails {
   };
 }
 
+/** Mirrors the br_expense_line_linked trigger: an expense sits on at most one live invoice. */
+function assertExpensesFree(inv: Invoice, input: NewInvoice) {
+  const s = state();
+  for (const l of input.lines) {
+    if (!l.expense_id) continue;
+    const e = s.expenses.find((x) => x.id === l.expense_id);
+    if (!e || !e.invoice_id || e.invoice_id === inv.id) continue;
+    const other = s.invoices.find((x) => x.id === e.invoice_id);
+    if (other && other.status !== "void") throw new Error(`expense already billed on invoice #${other.invoice_number}`);
+  }
+}
+
 function replaceLines(inv: Invoice, input: NewInvoice) {
   const s = state();
+  assertExpensesFree(inv, input);
+  for (const e of s.expenses) if (e.invoice_id === inv.id) e.invoice_id = null;
   s.lines = s.lines.filter((l) => l.invoice_id !== inv.id);
   input.lines.forEach((l, i) => {
+    if (l.expense_id) {
+      const e = s.expenses.find((x) => x.id === l.expense_id && x.contractor_id === inv.contractor_id);
+      if (e) {
+        e.invoice_id = inv.id;
+        e.updated_at = now();
+      }
+    }
     s.lines.push({
       id: randomUUID(),
       invoice_id: inv.id,
@@ -100,8 +132,33 @@ function replaceLines(inv: Invoice, input: NewInvoice) {
       rate: l.rate,
       amount: round2(l.quantity * l.rate),
       taxable: l.taxable,
+      expense_id: l.expense_id ?? null,
     });
   });
+}
+
+/** Mirrors the br_invoice_voided_release_expenses trigger. */
+function applyStatus(inv: Invoice, status: Invoice["status"]) {
+  if (status === "void" && inv.status !== "void") {
+    for (const e of state().expenses) if (e.invoice_id === inv.id) e.invoice_id = null;
+  }
+  inv.status = status;
+}
+
+function withCustomer(p: Project): ProjectWithCustomer {
+  return { ...p, customer: state().customers.find((c) => c.id === p.customer_id)! };
+}
+
+function expenseFields(input: NewExpense) {
+  return {
+    expense_date: input.expense_date,
+    vendor: input.vendor ?? null,
+    description: input.description,
+    amount: round2(input.amount),
+    billable: input.billable,
+    markup_pct: input.markup_pct,
+    taxable: input.taxable,
+  };
 }
 
 export const memoryStore: Store = {
@@ -189,11 +246,13 @@ export const memoryStore: Store = {
   async createInvoice(contractorId, input) {
     const s = state();
     const contractor = s.contractors.find((c) => c.id === contractorId)!;
+    assertExpensesFree({ id: "" } as Invoice, input);
     const number = contractor.next_invoice_number++;
     const inv: Invoice = {
       id: randomUUID(),
       contractor_id: contractorId,
       customer_id: input.customer_id,
+      project_id: input.project_id ?? null,
       invoice_number: number,
       status: "draft",
       issue_date: input.issue_date,
@@ -221,6 +280,7 @@ export const memoryStore: Store = {
     const inv = state().invoices.find((i) => i.id === id && i.contractor_id === contractorId);
     if (!inv) throw new Error("Invoice not found");
     inv.customer_id = input.customer_id;
+    inv.project_id = input.project_id ?? null;
     inv.issue_date = input.issue_date;
     inv.due_date = input.due_date;
     inv.tax_rate = input.tax_rate;
@@ -232,7 +292,7 @@ export const memoryStore: Store = {
   async setInvoiceStatus(contractorId, id, status, extra) {
     const inv = state().invoices.find((i) => i.id === id && i.contractor_id === contractorId);
     if (!inv) throw new Error("Invoice not found");
-    inv.status = status;
+    applyStatus(inv, status);
     Object.assign(inv, extra ?? {});
     inv.updated_at = now();
   },
@@ -240,6 +300,104 @@ export const memoryStore: Store = {
     const inv = state().invoices.find((i) => i.id === invoiceId && i.contractor_id === contractorId);
     if (!inv) throw new Error("Invoice not found");
     return (await memoryStore.addPaymentAdmin(invoiceId, input))!;
+  },
+  async listProjects(contractorId) {
+    const s = state();
+    return s.projects
+      .filter((p) => p.contractor_id === contractorId)
+      .sort((a, b) => (a.status === b.status ? b.created_at.localeCompare(a.created_at) : a.status === "active" ? -1 : 1))
+      .map((p) => {
+        const t = projectTotals(s.expenses.filter((e) => e.project_id === p.id));
+        return { ...withCustomer(p), cost_total: t.cost, unbilled_count: t.unbilledCount, unbilled_cost: t.unbilledCost };
+      });
+  },
+  async getProject(contractorId, id) {
+    const p = state().projects.find((x) => x.id === id && x.contractor_id === contractorId);
+    return p ? withCustomer(p) : null;
+  },
+  async createProject(contractorId, input) {
+    const p: Project = {
+      id: randomUUID(),
+      contractor_id: contractorId,
+      customer_id: input.customer_id,
+      name: input.name,
+      site_address: input.site_address ?? null,
+      status: input.status ?? "active",
+      notes: input.notes ?? null,
+      created_at: now(),
+      updated_at: now(),
+    };
+    state().projects.push(p);
+    return withCustomer(p);
+  },
+  async updateProject(contractorId, id, input) {
+    const p = state().projects.find((x) => x.id === id && x.contractor_id === contractorId);
+    if (!p) throw new Error("Project not found");
+    Object.assign(p, {
+      customer_id: input.customer_id,
+      name: input.name,
+      site_address: input.site_address ?? null,
+      status: input.status ?? p.status,
+      notes: input.notes ?? null,
+      updated_at: now(),
+    });
+    return withCustomer(p);
+  },
+  async listExpenses(contractorId, projectId) {
+    return state()
+      .expenses.filter((e) => e.contractor_id === contractorId && e.project_id === projectId)
+      .sort((a, b) => b.expense_date.localeCompare(a.expense_date) || b.created_at.localeCompare(a.created_at));
+  },
+  async getExpenses(contractorId, ids) {
+    return state().expenses.filter((e) => e.contractor_id === contractorId && ids.includes(e.id));
+  },
+  async createExpense(contractorId, projectId, input) {
+    const s = state();
+    if (input.source_ref && s.expenses.some((e) => e.contractor_id === contractorId && e.source === (input.source ?? "manual") && e.source_ref === input.source_ref)) {
+      throw new Error("That transaction is already on a project");
+    }
+    const e: Expense = {
+      id: randomUUID(),
+      contractor_id: contractorId,
+      project_id: projectId,
+      ...expenseFields(input),
+      source: input.source ?? "manual",
+      source_ref: input.source_ref ?? null,
+      receipt_path: null,
+      invoice_id: null,
+      created_at: now(),
+      updated_at: now(),
+    };
+    s.expenses.push(e);
+    return e;
+  },
+  async updateExpense(contractorId, id, input) {
+    const e = state().expenses.find((x) => x.id === id && x.contractor_id === contractorId);
+    if (!e) throw new Error("Expense not found");
+    Object.assign(e, expenseFields(input), { updated_at: now() });
+    return e;
+  },
+  async deleteExpense(contractorId, id) {
+    const s = state();
+    const e = s.expenses.find((x) => x.id === id && x.contractor_id === contractorId);
+    if (!e) return;
+    s.expenses = s.expenses.filter((x) => x !== e);
+    for (const l of s.lines) if (l.expense_id === id) l.expense_id = null;
+    if (e.receipt_path) s.receipts.delete(e.receipt_path);
+  },
+  async saveReceipt(contractorId, expenseId, file) {
+    const s = state();
+    const e = s.expenses.find((x) => x.id === expenseId && x.contractor_id === contractorId);
+    if (!e) throw new Error("Expense not found");
+    if (e.receipt_path) s.receipts.delete(e.receipt_path);
+    const path = `${contractorId}/${expenseId}-${Date.now()}.${file.ext}`;
+    s.receipts.set(path, { bytes: file.bytes, contentType: file.contentType });
+    e.receipt_path = path;
+    return path;
+  },
+  async readReceipt(contractorId, path) {
+    if (!path.startsWith(`${contractorId}/`)) return null;
+    return state().receipts.get(path) ?? null;
   },
   async getInvoiceByToken(token) {
     const inv = state().invoices.find((i) => i.public_token === token);
@@ -287,7 +445,7 @@ export const memoryStore: Store = {
   async setInvoiceStatusAdmin(id, status, extra) {
     const inv = state().invoices.find((i) => i.id === id);
     if (!inv) return;
-    inv.status = status;
+    applyStatus(inv, status);
     Object.assign(inv, extra ?? {});
     inv.updated_at = now();
   },

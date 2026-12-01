@@ -12,7 +12,9 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
   const store = getStore();
   const customer = await store.getCustomer(contractor.id, id);
   if (!customer) notFound();
-  const invoices = (await store.listInvoices(contractor.id)).filter((i) => i.customer_id === id);
+  const [allInvoices, allProjects] = await Promise.all([store.listInvoices(contractor.id), store.listProjects(contractor.id)]);
+  const invoices = allInvoices.filter((i) => i.customer_id === id);
+  const projects = allProjects.filter((p) => p.customer_id === id);
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between">
@@ -21,6 +23,28 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
           New invoice
         </Link>
       </div>
+      <section>
+        <div className="mb-2 flex items-center justify-between">
+          <h2 className="font-medium">Projects</h2>
+          <Link href={`/projects/new?customer=${customer.id}`} className="text-sm text-accent">
+            New project
+          </Link>
+        </div>
+        {projects.length === 0 ? (
+          <p className="card text-sm text-muted">No projects for this customer yet.</p>
+        ) : (
+          <ul className="divide-y divide-line overflow-hidden rounded-lg border border-line bg-card">
+            {projects.map((p) => (
+              <li key={p.id}>
+                <Link href={`/projects/${p.id}`} className="flex items-center justify-between px-4 py-3">
+                  <span className="truncate">{p.name}</span>
+                  <span className="text-sm text-muted tabular-nums">{fmtMoney(p.cost_total)} spent</span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
       <section>
         <h2 className="mb-2 font-medium">Invoices</h2>
         {invoices.length === 0 ? (
