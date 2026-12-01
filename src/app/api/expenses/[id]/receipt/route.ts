@@ -7,6 +7,9 @@ export const runtime = "nodejs";
 /** The receipt for one of the signed-in contractor's own costs. Never public. */
 export async function GET(_request: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) {
+    return NextResponse.json({ error: "Not found" }, { status: 404 });
+  }
   const store = getStore();
   const user = await store.currentUser();
   const contractor = user ? await store.contractorForUser(user.id) : null;
