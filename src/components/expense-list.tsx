@@ -57,12 +57,13 @@ export function ExpenseList({
                   name="expense_id"
                   value={e.id}
                   aria-label={`Bill ${e.description}`}
-                  className="mt-1 h-4 w-4 shrink-0"
+                  className="mt-1 shrink-0"
+                  style={{ width: 18, height: 18, padding: 0 }}
                   checked={!skipped.has(e.id)}
                   onChange={() => toggle(e.id)}
                 />
               ) : (
-                <span className="mt-1 h-4 w-4 shrink-0" aria-hidden />
+                <span className="mt-1 shrink-0" style={{ width: 18, height: 18 }} aria-hidden />
               )}
               <div className="min-w-0 flex-1">
                 <div className="flex items-baseline justify-between gap-2">

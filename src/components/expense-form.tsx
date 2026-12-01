@@ -9,6 +9,9 @@ import type { Expense } from "@/lib/types";
 
 type Pricing = "cost" | "markup" | "none";
 
+/** The global input style makes every input full width; a checkbox needs its own size. */
+const CHECKBOX = { width: 18, height: 18, padding: 0 } as const;
+
 const pricingOf = (e?: Expense): Pricing => (!e ? "cost" : !e.billable ? "none" : e.markup_pct > 0 ? "markup" : "cost");
 
 /**
@@ -53,11 +56,11 @@ export function ExpenseForm({ projectId, expense, defaultMarkup = 15 }: { projec
         <input id="description" name="description" required maxLength={500} defaultValue={expense?.description} placeholder="Tile and grout" />
       </div>
       <div className="grid grid-cols-2 gap-3">
-        <div>
+        <div className="min-w-0">
           <label htmlFor="vendor">Where from</label>
           <input id="vendor" name="vendor" maxLength={120} defaultValue={expense?.vendor ?? ""} placeholder="Home Depot" />
         </div>
-        <div>
+        <div className="min-w-0">
           <label htmlFor="expense_date">Date paid</label>
           <input id="expense_date" name="expense_date" type="date" required defaultValue={expense?.expense_date ?? todayISO()} />
         </div>
@@ -77,7 +80,8 @@ export function ExpenseForm({ projectId, expense, defaultMarkup = 15 }: { projec
 
       <fieldset>
         <legend className="mb-1 text-sm font-medium">Bill the customer</legend>
-        <div className="grid grid-cols-3 gap-2" role="radiogroup">
+        <input type="hidden" name="pricing" value={pricing} />
+        <div className="grid grid-cols-3 gap-2">
           {(
             [
               ["cost", "At cost"],
@@ -85,22 +89,17 @@ export function ExpenseForm({ projectId, expense, defaultMarkup = 15 }: { projec
               ["none", "Don't bill"],
             ] as const
           ).map(([value, label]) => (
-            <label
+            <button
               key={value}
-              className={`mb-0 flex cursor-pointer items-center justify-center rounded border px-2 py-2 text-center text-sm ${
-                pricing === value ? "border-evergreen bg-accent-soft font-semibold text-evergreen" : "border-line"
+              type="button"
+              aria-pressed={pricing === value}
+              onClick={() => setPricing(value)}
+              className={`min-w-0 rounded border px-2 py-2 text-center text-sm ${
+                pricing === value ? "border-evergreen bg-accent-soft font-semibold text-evergreen" : "border-line text-muted"
               }`}
             >
-              <input
-                type="radio"
-                name="pricing"
-                value={value}
-                className="sr-only"
-                checked={pricing === value}
-                onChange={() => setPricing(value)}
-              />
               {label}
-            </label>
+            </button>
           ))}
         </div>
       </fieldset>
@@ -123,7 +122,7 @@ export function ExpenseForm({ projectId, expense, defaultMarkup = 15 }: { projec
       )}
       {pricing !== "none" && (
         <label className="mb-0 flex items-center gap-2 text-sm">
-          <input type="checkbox" name="taxable" className="h-4 w-4" checked={taxable} onChange={(e) => setTaxable(e.target.checked)} />
+          <input type="checkbox" name="taxable" className="shrink-0" style={CHECKBOX} checked={taxable} onChange={(e) => setTaxable(e.target.checked)} />
           Charge sales tax on this
         </label>
       )}

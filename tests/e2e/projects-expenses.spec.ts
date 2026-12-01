@@ -93,6 +93,12 @@ async function costId(page: Page, desc: string) {
   return row(page, desc).locator('input[name="expense_id"]').getAttribute("value");
 }
 
+/** On a phone the page must not be wider than the screen (no sideways scrolling or zoom-out). */
+async function expectNoSideways(page: Page) {
+  const w = await page.evaluate(() => ({ page: document.documentElement.scrollWidth, screen: window.innerWidth }));
+  expect(w.page, `page is ${w.page}px wide on a ${w.screen}px screen`).toBeLessThanOrEqual(w.screen);
+}
+
 let projectId = "";
 let customerId = "";
 
@@ -107,6 +113,7 @@ test("log costs on a project, bill the chosen ones, and never bill one twice", a
 
   projectId = await newProject(page, customerId, "Unit 4 bathroom remodel");
   await expect(page.getByText("No costs yet")).toBeVisible();
+  await expectNoSideways(page);
 
   // --- the preview shows what the customer will see before saving
   const form = page.getByTestId("expense-form");
@@ -126,6 +133,7 @@ test("log costs on a project, bill the chosen ones, and never bill one twice", a
   await expect(row(page, "Dumpster rental")).toContainText("Not billed");
   await expect(row(page, "Dumpster rental").locator('input[name="expense_id"]')).toHaveCount(0);
   await expect(page.getByTestId("to-bill")).toHaveText("$610.00");
+  await expectNoSideways(page);
 
   // --- the receipt is stored and only reachable signed in
   const receiptHref = await row(page, "Grab bars").getByRole("link", { name: "Receipt" }).getAttribute("href");
