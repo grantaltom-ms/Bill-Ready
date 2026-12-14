@@ -6,6 +6,8 @@ import type { ActionResult } from "@/app/actions";
 import { FormMessage, SubmitButton } from "@/components/forms";
 import { FoundCustomers, keptCustomersJson } from "@/components/found-customers";
 import { PastInvoiceUpload } from "@/components/past-invoice-upload";
+import { LanguageChoice } from "@/components/language-choice";
+import { useT } from "@/i18n/client";
 import { mergeCustomers, pickBusiness, type CustomerRow } from "@/lib/invoice-import/merge";
 import type { FoundBusiness, PastInvoiceReading } from "@/lib/invoice-import/reader";
 
@@ -22,6 +24,7 @@ export function SetupWalkthrough() {
   const [rows, setRows] = useState<CustomerRow[]>([]);
   const [business, setBusiness] = useState<Business>({ business_name: "", email: "", phone: "", address: "" });
   const [found, setFound] = useState<FoundBusiness | null>(null);
+  const t = useT();
 
   function onRead(more: PastInvoiceReading[]) {
     const all = [...readings, ...more];
@@ -56,6 +59,12 @@ export function SetupWalkthrough() {
         <h1 className="text-2xl font-medium">Set up your business</h1>
         <p className="mt-1 text-sm text-muted">Three quick steps. You can change any of this later.</p>
       </div>
+
+      <section className="space-y-2">
+        <h2 className="text-lg font-medium">{t.common.language.setupHeading}</h2>
+        <p className="text-sm text-muted">{t.common.language.setupHint}</p>
+        <LanguageChoice />
+      </section>
 
       <section className="space-y-2">
         <h2 className="text-lg font-medium">1. Start from your old invoices</h2>

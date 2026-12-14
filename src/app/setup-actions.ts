@@ -8,6 +8,7 @@ import { requireContractor, requireUser } from "@/lib/auth";
 import { readPastInvoiceFile, type PastInvoiceReading } from "@/lib/invoice-import/reader";
 import { sameCustomer, type KnownCustomer } from "@/lib/invoice-import/merge";
 import type { ActionResult } from "@/app/actions";
+import { getLocale } from "@/i18n/server";
 
 /**
  * First-time setup from past invoices, and importing customers from them later.
@@ -123,7 +124,7 @@ export async function finishSetupAction(_prev: ActionResult | null, form: FormDa
   if (!customers.ok) return customers;
 
   const store = getStore();
-  const contractor = (await store.contractorForUser(user.id)) ?? (await store.createContractor(user.id, business.data));
+  const contractor = (await store.contractorForUser(user.id)) ?? (await store.createContractor(user.id, { ...business.data, locale: await getLocale() }));
   let result = { added: 0, skipped: 0 };
   if (customers.customers.length) {
     try {

@@ -1,3 +1,4 @@
+import { toLocale } from "@/i18n/config";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Store } from "./store";
 import type {
@@ -67,7 +68,7 @@ async function dropReceiptIfUnused(sb: Awaited<ReturnType<typeof supabaseServer>
 }
 
 function contractorRow(r: Record<string, unknown>): Contractor {
-  return { ...r, default_tax_rate: num(r.default_tax_rate) } as Contractor;
+  return { ...r, default_tax_rate: num(r.default_tax_rate), locale: toLocale(r.locale) } as Contractor;
 }
 
 function fail(msg: string, err: { message: string } | null): never {
