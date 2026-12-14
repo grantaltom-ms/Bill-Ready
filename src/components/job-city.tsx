@@ -13,6 +13,10 @@ export function JobCity({ invoice, cities }: { invoice: InvoiceWithDetails; citi
   const [result, dispatch] = useActionState<WorkCityResult | null, FormData>(setWorkCityAction, null);
   const [editing, setEditing] = useState(false);
   const [seen, setSeen] = useState<WorkCityResult | null>(null);
+  // Controlled, so what the contractor typed stays put after a lookup that needs more from them
+  // (React resets uncontrolled fields when a form action finishes).
+  const [city, setCity] = useState(invoice.work_city ?? "");
+  const [manualRate, setManualRate] = useState("");
   const justSaved = !!result?.ok && result !== seen;
   const showForm = !invoice.work_city || (editing && !justSaved);
   const rate = `${Math.round(invoice.tax_rate * 100_000) / 1000}%`;
@@ -36,6 +40,8 @@ export function JobCity({ invoice, cities }: { invoice: InvoiceWithDetails; citi
             className="btn-secondary shrink-0"
             onClick={() => {
               setSeen(result);
+              setCity(invoice.work_city ?? "");
+              setManualRate("");
               setEditing(true);
             }}
           >
@@ -62,7 +68,8 @@ export function JobCity({ invoice, cities }: { invoice: InvoiceWithDetails; citi
                 list="wa-tax-cities"
                 autoComplete="off"
                 placeholder="e.g. Renton"
-                defaultValue={invoice.work_city ?? ""}
+                value={city}
+                onChange={(e) => setCity(e.target.value)}
                 required
               />
               {cities.length > 0 && (
@@ -76,7 +83,18 @@ export function JobCity({ invoice, cities }: { invoice: InvoiceWithDetails; citi
             {result && !result.ok && result.askRate && (
               <div>
                 <label htmlFor="manual_rate">Tax rate for this city (%)</label>
-                <input id="manual_rate" name="manual_rate" type="number" step="0.001" min="0" max="20" inputMode="decimal" placeholder="e.g. 10.35" />
+                <input
+                  id="manual_rate"
+                  name="manual_rate"
+                  type="number"
+                  step="0.001"
+                  min="0"
+                  max="20"
+                  inputMode="decimal"
+                  placeholder="e.g. 10.35"
+                  value={manualRate}
+                  onChange={(e) => setManualRate(e.target.value)}
+                />
                 <p className="mt-1 text-xs text-muted">Leave blank to look the city up again.</p>
               </div>
             )}
