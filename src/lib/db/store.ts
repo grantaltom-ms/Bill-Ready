@@ -8,6 +8,7 @@ import type {
   Customer,
   Invoice,
   InvoiceWithDetails,
+  InvoiceTaxLocation,
   NewCustomer,
   NewInvoice,
   NewPayment,
@@ -40,6 +41,10 @@ export interface Store {
   updateInvoice(contractorId: string, id: string, input: NewInvoice): Promise<InvoiceWithDetails>;
   setInvoiceStatus(contractorId: string, id: string, status: Invoice["status"], extra?: Partial<Pick<Invoice, "sent_at" | "stripe_checkout_session_id" | "stripe_payment_url">>): Promise<void>;
   addPayment(contractorId: string, invoiceId: string, input: NewPayment): Promise<Payment>;
+  /** Save where the work was done and the tax rate it sets; totals are recalculated. */
+  setInvoiceTaxLocation(contractorId: string, id: string, input: InvoiceTaxLocation): Promise<InvoiceWithDetails>;
+  /** The contractor typed a different rate on the invoice form: keep the city, mark the rate as theirs. */
+  markTaxRateManual(contractorId: string, id: string): Promise<void>;
 
   // --- projects and their costs
   listProjects(contractorId: string): Promise<ProjectSummary[]>;

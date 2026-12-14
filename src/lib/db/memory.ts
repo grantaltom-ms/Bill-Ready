@@ -285,6 +285,9 @@ export const memoryStore: Store = {
       total: 0,
       amount_paid: 0,
       notes: input.notes ?? null,
+      work_city: null,
+      tax_location_code: null,
+      tax_rate_source: null,
       public_token: randomBytes(18).toString("hex"),
       stripe_checkout_session_id: null,
       stripe_payment_url: null,
@@ -310,6 +313,17 @@ export const memoryStore: Store = {
     replaceLines(inv, input);
     recalc(inv);
     return details(inv);
+  },
+  async setInvoiceTaxLocation(contractorId, id, input) {
+    const inv = state().invoices.find((i) => i.id === id && i.contractor_id === contractorId);
+    if (!inv) throw new Error("Invoice not found");
+    Object.assign(inv, input);
+    recalc(inv);
+    return details(inv);
+  },
+  async markTaxRateManual(contractorId, id) {
+    const inv = state().invoices.find((i) => i.id === id && i.contractor_id === contractorId);
+    if (inv && inv.work_city) inv.tax_rate_source = "manual";
   },
   async setInvoiceStatus(contractorId, id, status, extra) {
     const inv = state().invoices.find((i) => i.id === id && i.contractor_id === contractorId);

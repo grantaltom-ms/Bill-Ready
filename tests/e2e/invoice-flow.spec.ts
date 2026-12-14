@@ -52,6 +52,14 @@ async function createInvoice(
   return page.url().split("/").pop()!;
 }
 
+/** The question every draft must answer before it goes out: what city was the work done in? */
+async function answerCity(page: Page, city: string) {
+  const card = page.getByTestId("job-city");
+  await card.getByLabel("City").fill(city);
+  await submit(page, "Save city");
+  await expect(card.getByTestId("job-city-answer")).toContainText(city);
+}
+
 async function payLink(page: Page): Promise<string> {
   // The pay link is what gets emailed; grab it via the copy button's fallback-free path:
   await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
@@ -99,9 +107,16 @@ test("contractor signs in, invoices a customer, gets paid, exports to QuickBooks
   await expect(page.getByTestId("balance-due")).toHaveText("$324.49"); // 310 + 140*0.1035
   await expect(page.getByText("draft")).toBeVisible();
 
+  // --- it can't go out until the contractor says where the work was done
+  await expect(page.getByRole("button", { name: "Email invoice" })).toBeDisabled();
+  await expect(page.getByTestId("needs-city")).toBeVisible();
+  await answerCity(page, "Seattle");
+  await expect(page.getByTestId("job-city-answer")).toContainText("10.35% sales tax");
+  await expect(page.getByTestId("balance-due")).toHaveText("$324.49");
+
   // --- email it (captured in test mode) → status flips to sent
   await page.getByRole("button", { name: "Email invoice" }).click();
-  await expect(page.getByRole("status")).toContainText("Sent to ap@rentmilestone.com");
+  await expect(page.getByRole("status").filter({ hasText: "Sent to" })).toContainText("Sent to ap@rentmilestone.com");
   await expect(page.locator(".pill")).toHaveText("sent");
   const { emails } = await (await page.request.get("/api/test/reset")).json();
   expect(emails).toEqual([{ to: "ap@rentmilestone.com", subject: `Invoice #1001 from ${BUSINESS} — $324.49` }]);
@@ -158,6 +173,8 @@ test("repeated use: five more invoices, partial check payment, edit, void, numbe
 
   // partial payment by check leaves a balance and keeps status "sent"
   await page.goto(`/invoices/${ids[0]}`);
+  await expect(page.getByRole("button", { name: "Mark as sent" })).toBeDisabled();
+  await answerCity(page, "Seattle");
   await page.getByRole("button", { name: "Mark as sent" }).click();
   await expect(page.locator(".pill").first()).toHaveText("sent");
   await page.getByRole("button", { name: "Record payment" }).click();

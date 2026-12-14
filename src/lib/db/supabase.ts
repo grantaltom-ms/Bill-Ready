@@ -279,6 +279,34 @@ export const supabaseStore: Store = {
     return refetchInvoice(sb, inv.id);
   },
 
+  async setInvoiceTaxLocation(contractorId, id, input) {
+    const sb = await supabaseServer();
+    const { error } = await sb
+      .from("br_invoices")
+      .update({
+        work_city: input.work_city,
+        tax_location_code: input.tax_location_code,
+        tax_rate_source: input.tax_rate_source,
+        tax_rate: input.tax_rate,
+      })
+      .eq("contractor_id", contractorId)
+      .eq("id", id);
+    if (error) fail("Could not save where the work was done", error);
+    await sb.rpc("br_recalc_invoice", { inv: id });
+    return refetchInvoice(sb, id);
+  },
+
+  async markTaxRateManual(contractorId, id) {
+    const sb = await supabaseServer();
+    const { error } = await sb
+      .from("br_invoices")
+      .update({ tax_rate_source: "manual" })
+      .eq("contractor_id", contractorId)
+      .eq("id", id)
+      .not("work_city", "is", null);
+    if (error) fail("Could not update the tax rate", error);
+  },
+
   async setInvoiceStatus(contractorId, id, status, extra) {
     const sb = await supabaseServer();
     const { error } = await sb

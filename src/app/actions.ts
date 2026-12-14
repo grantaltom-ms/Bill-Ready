@@ -11,6 +11,8 @@ import { supabaseServer } from "@/lib/supabase/server";
 import { isTestMode } from "@/lib/db";
 import { requestOrigin } from "@/lib/origin";
 import { friendlyAuthError } from "@/lib/auth-messages";
+import { answerWorkCity, checkReadyToFinalize } from "@/lib/tax/job-city";
+import { pct } from "@/lib/tax/wa-rates";
 import { readReceiptFile, READABLE_RECEIPT_TYPES, type ReceiptReading } from "@/lib/receipts/reader";
 
 export type ActionResult = { ok: true; message?: string } | { ok: false; error: string };
@@ -180,6 +182,12 @@ export async function saveInvoiceAction(_prev: ActionResult | null, form: FormDa
   const problem = await checkExpenseLines(contractor.id, id || null, input.lines);
   if (problem) return { ok: false, error: problem };
 
+  // A rate looked up for the job's city that the contractor then changes by hand is theirs now.
+  const before = id ? await store.getInvoice(contractor.id, id) : null;
+  if (before?.tax_rate_source === "wa_dor" && Math.abs(before.tax_rate - input.tax_rate) > 1e-7) {
+    await store.markTaxRateManual(contractor.id, id);
+  }
+
   let inv;
   try {
     inv = id ? await store.updateInvoice(contractor.id, id, input) : await store.createInvoice(contractor.id, input);
@@ -225,6 +233,11 @@ export async function sendInvoiceAction(invoiceId: string): Promise<ActionResult
   const inv = await store.getInvoice(contractor.id, invoiceId);
   if (!inv) return { ok: false, error: "Invoice not found" };
   if (inv.status === "void") return { ok: false, error: "Invoice is void" };
+  const notReady = await checkReadyToFinalize(contractor.id, inv);
+  if (notReady) {
+    revalidatePath(`/invoices/${invoiceId}`);
+    return { ok: false, error: notReady };
+  }
   const payUrl = `${appUrl()}/pay/${inv.public_token}`;
   const res = await sendInvoiceEmail({ ...inv, contractor }, payUrl);
   if (!res.ok) return res;
@@ -238,6 +251,13 @@ export async function sendInvoiceAction(invoiceId: string): Promise<ActionResult
 
 export async function markSentAction(invoiceId: string): Promise<ActionResult> {
   const { contractor } = await requireContractor();
+  const inv = await getStore().getInvoice(contractor.id, invoiceId);
+  if (!inv) return { ok: false, error: "Invoice not found" };
+  const notReady = await checkReadyToFinalize(contractor.id, inv);
+  if (notReady) {
+    revalidatePath(`/invoices/${invoiceId}`);
+    return { ok: false, error: notReady };
+  }
   await getStore().setInvoiceStatus(contractor.id, invoiceId, "sent", { sent_at: new Date().toISOString() });
   revalidatePath(`/invoices/${invoiceId}`);
   revalidatePath("/invoices");
@@ -253,6 +273,77 @@ export async function voidInvoiceAction(invoiceId: string): Promise<ActionResult
   revalidatePath("/invoices");
   if (inv?.project_id) revalidatePath(`/projects/${inv.project_id}`);
   return { ok: true };
+}
+
+// ---------- where the work was done (sets the invoice's sales tax)
+
+export type WorkCityResult =
+  | { ok: true; message: string }
+  | { ok: false; error: string; options?: { label: string; rate: string }[]; askRate?: boolean };
+
+const citySchema = z.object({
+  invoice_id: z.string().min(1),
+  city: str(80).min(1, "Type the city where the work was done"),
+  manual_rate: z
+    .string()
+    .trim()
+    .optional()
+    .transform((s) => (s ? Number(s) : null))
+    .refine((n) => n === null || (Number.isFinite(n) && n >= 0 && n <= 20), "Enter a tax rate between 0 and 20%"),
+});
+
+/** The question before an invoice is finalized: what city was the work done in? */
+export async function setWorkCityAction(_prev: WorkCityResult | null, form: FormData): Promise<WorkCityResult> {
+  const { contractor } = await requireContractor();
+  const parsed = citySchema.safeParse({
+    invoice_id: form.get("invoice_id"),
+    city: form.get("city") ?? "",
+    manual_rate: form.get("manual_rate") ?? undefined,
+  });
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0].message };
+  const { invoice_id, city, manual_rate } = parsed.data;
+  const store = getStore();
+  const inv = await store.getInvoice(contractor.id, invoice_id);
+  if (!inv) return { ok: false, error: "Invoice not found" };
+  if (inv.status !== "draft") return { ok: false, error: "This invoice has already gone out, so its tax can't change here" };
+
+  if (manual_rate !== null) {
+    await store.setInvoiceTaxLocation(contractor.id, inv.id, {
+      work_city: city,
+      tax_location_code: null,
+      tax_rate_source: "manual",
+      tax_rate: manual_rate / 100,
+    });
+    revalidatePath(`/invoices/${inv.id}`);
+    return { ok: true, message: `Saved: work done in ${city}, taxed at ${pct(manual_rate / 100)}.` };
+  }
+
+  const answer = await answerWorkCity(contractor.id, inv, city);
+  switch (answer.kind) {
+    case "saved":
+      revalidatePath(`/invoices/${inv.id}`);
+      revalidatePath("/invoices");
+      return { ok: true, message: `Saved: ${answer.location.label}, ${pct(answer.location.rate)} sales tax.` };
+    case "pick":
+      return {
+        ok: false,
+        error: `Washington has more than one tax area called ${city}. Which one was it?`,
+        options: answer.options.map((o) => ({ label: o.label, rate: pct(o.rate) })),
+      };
+    case "unknown":
+      return {
+        ok: false,
+        error: `I couldn't find ${city} in Washington's tax rate list. Pick one below, check the spelling, or type the rate yourself.`,
+        options: answer.suggestions.map((o) => ({ label: o.label, rate: pct(o.rate) })),
+        askRate: true,
+      };
+    case "unreachable":
+      return {
+        ok: false,
+        error: "Washington's tax rate list can't be reached right now. Type the rate for this city yourself, or try again in a minute.",
+        askRate: true,
+      };
+  }
 }
 
 const paymentSchema = z.object({
@@ -283,6 +374,8 @@ export async function startCheckoutAction(token: string) {
   const store = getStore();
   const inv = await store.getInvoiceByToken(token);
   if (!inv) redirect("/");
+  // A draft the contractor hasn't said where the work was done for isn't finished yet.
+  if (inv.status === "draft" && !inv.work_city) redirect(`/pay/${token}`);
   const { sessionId, url } = await createInvoiceCheckout(inv);
   await store.setInvoiceStatusAdmin(inv.id, inv.status === "draft" ? "sent" : inv.status, {
     stripe_checkout_session_id: sessionId,

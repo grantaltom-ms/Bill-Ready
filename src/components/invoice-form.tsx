@@ -57,7 +57,7 @@ export function InvoiceForm({
     const all = [...existing, ...added];
     return all.length ? all : [blankLine(0)];
   });
-  const [taxPct, setTaxPct] = useState(String(invoice ? invoice.tax_rate * 100 : defaults.tax_rate_pct));
+  const [taxPct, setTaxPct] = useState(String(invoice ? Math.round(invoice.tax_rate * 100_000) / 1000 : defaults.tax_rate_pct));
   const [customerId, setCustomerId] = useState(invoice?.customer_id ?? defaults.customer_id);
   const [projectId, setProjectId] = useState(invoice?.project_id ?? defaults.project_id ?? "");
   const customerProjects = projects.filter((p) => p.customer_id === customerId);

@@ -20,7 +20,9 @@ export default async function PayPage({
   if (!inv) notFound();
   const due = inv.total - inv.amount_paid;
   const isPaid = inv.status === "paid";
-  const canPay = !isPaid && inv.status !== "void" && due > 0 && inv.contractor.stripe_onboarded;
+  // A draft whose contractor hasn't said where the work was done isn't finished (its tax may change).
+  const unfinished = inv.status === "draft" && !inv.work_city;
+  const canPay = !isPaid && !unfinished && inv.status !== "void" && due > 0 && inv.contractor.stripe_onboarded;
 
   return (
     <main className="mx-auto w-full max-w-lg flex-1 px-5 py-8">
@@ -51,6 +53,11 @@ export default async function PayPage({
           </p>
         )}
         {inv.status === "void" && <p className="mt-3 text-sm text-muted">This invoice has been voided.</p>}
+        {unfinished && (
+          <p className="mt-3 text-sm text-muted" data-testid="pay-not-ready">
+            This invoice isn&apos;t finished yet. {inv.contractor.business_name} will send it when it&apos;s ready.
+          </p>
+        )}
       </div>
 
       {canPay && !mock_checkout && (
@@ -59,7 +66,7 @@ export default async function PayPage({
           <p className="mt-2 text-center text-xs text-muted">Secure checkout by Stripe</p>
         </form>
       )}
-      {!isPaid && inv.status !== "void" && !inv.contractor.stripe_onboarded && (
+      {!isPaid && !unfinished && inv.status !== "void" && !inv.contractor.stripe_onboarded && (
         <p className="mt-4 text-center text-sm text-muted">Online payment isn&apos;t set up yet. Please pay by check, or contact {inv.contractor.business_name}.</p>
       )}
       {mock_checkout && isTestMode && <MockCheckout invoiceId={inv.id} amount={due} token={token} />}
