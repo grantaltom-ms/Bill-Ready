@@ -4,12 +4,15 @@ import { useActionState, useState } from "react";
 import { setWorkCityAction, type WorkCityResult } from "@/app/actions";
 import { SubmitButton } from "@/components/forms";
 import type { InvoiceWithDetails } from "@/lib/types";
+import { useT } from "@/i18n/client";
 
 /**
  * The question asked before a draft invoice can go out: what city was the work done in?
  * The answer sets the invoice's sales tax from Washington DOR's rate for that place.
  */
 export function JobCity({ invoice, cities }: { invoice: InvoiceWithDetails; cities: string[] }) {
+  const t = useT();
+  const m = t.invoices.jobCity;
   const [result, dispatch] = useActionState<WorkCityResult | null, FormData>(setWorkCityAction, null);
   const [editing, setEditing] = useState(false);
   const [seen, setSeen] = useState<WorkCityResult | null>(null);
@@ -23,16 +26,16 @@ export function JobCity({ invoice, cities }: { invoice: InvoiceWithDetails; citi
 
   return (
     <section className="card space-y-3" data-testid="job-city">
-      <h2 className="font-medium">Where was the work done?</h2>
+      <h2 className="font-medium">{m.heading}</h2>
 
       {!showForm && invoice.work_city && (
         <div className="flex items-start justify-between gap-3">
           <p className="text-sm" data-testid="job-city-answer">
-            {invoice.work_city} · {rate} sales tax
+            {m.answer(invoice.work_city, rate)}
             <span className="block text-xs text-muted">
               {invoice.tax_rate_source === "wa_dor"
-                ? `Washington DOR rate, location ${invoice.tax_location_code}. Checked again when you send.`
-                : "Rate entered by you."}
+                ? m.dorSource(invoice.tax_location_code)
+                : m.manualSource}
             </span>
           </p>
           <button
@@ -45,7 +48,7 @@ export function JobCity({ invoice, cities }: { invoice: InvoiceWithDetails; citi
               setEditing(true);
             }}
           >
-            Change
+            {m.change}
           </button>
         </div>
       )}
@@ -57,17 +60,17 @@ export function JobCity({ invoice, cities }: { invoice: InvoiceWithDetails; citi
 
       {showForm && (
         <>
-          <p className="text-sm text-muted">Sales tax depends on the city. Answer this before you send the invoice.</p>
+          <p className="text-sm text-muted">{m.intro}</p>
           <form action={dispatch} className="space-y-3">
             <input type="hidden" name="invoice_id" value={invoice.id} />
             <div>
-              <label htmlFor="work_city">City</label>
+              <label htmlFor="work_city">{m.city}</label>
               <input
                 id="work_city"
                 name="city"
                 list="wa-tax-cities"
                 autoComplete="off"
-                placeholder="e.g. Renton"
+                placeholder={m.cityPlaceholder}
                 value={city}
                 onChange={(e) => setCity(e.target.value)}
                 required
@@ -82,7 +85,7 @@ export function JobCity({ invoice, cities }: { invoice: InvoiceWithDetails; citi
             </div>
             {result && !result.ok && result.askRate && (
               <div>
-                <label htmlFor="manual_rate">Tax rate for this city (%)</label>
+                <label htmlFor="manual_rate">{m.manualRate}</label>
                 <input
                   id="manual_rate"
                   name="manual_rate"
@@ -91,14 +94,14 @@ export function JobCity({ invoice, cities }: { invoice: InvoiceWithDetails; citi
                   min="0"
                   max="20"
                   inputMode="decimal"
-                  placeholder="e.g. 10.35"
+                  placeholder={m.manualRatePlaceholder}
                   value={manualRate}
                   onChange={(e) => setManualRate(e.target.value)}
                 />
-                <p className="mt-1 text-xs text-muted">Leave blank to look the city up again.</p>
+                <p className="mt-1 text-xs text-muted">{m.leaveBlank}</p>
               </div>
             )}
-            <SubmitButton pendingText="Looking up the rate…">Save city</SubmitButton>
+            <SubmitButton pendingText={m.lookingUp}>{m.saveCity}</SubmitButton>
           </form>
           {result && !result.ok && (
             <p role="alert" className="callout callout-error">
@@ -112,7 +115,7 @@ export function JobCity({ invoice, cities }: { invoice: InvoiceWithDetails; citi
                   <form action={dispatch}>
                     <input type="hidden" name="invoice_id" value={invoice.id} />
                     <input type="hidden" name="city" value={o.label} />
-                    <SubmitButton className="btn-secondary w-full" pendingText="Saving…">
+                    <SubmitButton className="btn-secondary w-full" pendingText={t.common.saving}>
                       {o.label} · {o.rate}
                     </SubmitButton>
                   </form>

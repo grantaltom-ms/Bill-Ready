@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { matchCustomer, normalizeDraft } from "@/lib/voice/draft";
+import { MESSAGES } from "@/i18n/messages";
 
 const customers = [
   { id: "c1", display_name: "Henderson Rentals", company: "Henderson Properties LLC" },
@@ -82,6 +83,19 @@ describe("normalizeDraft", () => {
     expect(d.lines).toEqual([]);
     expect(d.warnings).toContain("I didn't hear a customer name. Pick one below.");
     expect(d.warnings.some((w) => w.startsWith("No line items"))).toBe(true);
+  });
+
+  it("writes its warnings in Spanish when given the Spanish wording", () => {
+    const d = normalizeDraft(
+      { customer_name: "Sunset Condos", lines: [{ description: "Fob", quantity: 0, rate: 0 }] },
+      customers,
+      MESSAGES.es,
+    );
+    expect(d.warnings).toEqual([
+      "La línea 1 (Fob) no tiene precio. Pónselo antes de guardar.",
+      "La línea 1 no tenía cantidad, así que quedó en 1. Revísala.",
+      'No hay ningún cliente llamado "Sunset Condos". Elige uno abajo o agrégalo primero.',
+    ]);
   });
 
   it("rejects output that isn't an object at all", () => {

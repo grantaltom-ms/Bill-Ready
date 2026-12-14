@@ -3,6 +3,7 @@ import { requireContractor } from "@/lib/auth";
 import { getStore } from "@/lib/db";
 import { InvoiceForm } from "@/components/invoice-form";
 import { linesFromExpenseParam } from "@/lib/expense-lines";
+import { getT } from "@/i18n/server";
 
 export default async function EditInvoicePage({
   params,
@@ -15,6 +16,7 @@ export default async function EditInvoicePage({
   const { expenses } = await searchParams;
   const { contractor } = await requireContractor();
   const store = getStore();
+  const m = (await getT()).invoices.editPage;
   const [invoice, customers, projects, fromCosts] = await Promise.all([
     store.getInvoice(contractor.id, id),
     store.listCustomers(contractor.id),
@@ -24,10 +26,10 @@ export default async function EditInvoicePage({
   if (!invoice) notFound();
   return (
     <div className="space-y-4">
-      <h1 className="text-xl font-medium">Edit invoice #{invoice.invoice_number}</h1>
+      <h1 className="text-xl font-medium">{m.title(invoice.invoice_number)}</h1>
       {fromCosts.lines.length > 0 && (
         <p className="callout text-sm" data-testid="costs-added">
-          Added {fromCosts.lines.length} {fromCosts.lines.length === 1 ? "cost" : "costs"} to the bottom. Check them, then save.
+          {m.costsAdded(fromCosts.lines.length)}
         </p>
       )}
       <InvoiceForm

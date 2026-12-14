@@ -2,32 +2,35 @@ import Link from "next/link";
 import { requireContractor } from "@/lib/auth";
 import { getStore } from "@/lib/db";
 import { fmtMoney } from "@/lib/money";
+import { getT } from "@/i18n/server";
+import type { Messages } from "@/i18n/messages";
 
 export default async function ProjectsPage() {
   const { contractor } = await requireContractor();
+  const t = await getT();
   const projects = await getStore().listProjects(contractor.id);
   const active = projects.filter((p) => p.status === "active");
   const done = projects.filter((p) => p.status === "done");
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
-        <h1 className="text-xl font-medium">Projects</h1>
+        <h1 className="text-xl font-medium">{t.projects.list.title}</h1>
         <Link href="/projects/new" className="btn-primary">
-          New project
+          {t.projects.list.newProject}
         </Link>
       </div>
       {projects.length === 0 ? (
         <p className="card text-sm text-muted">
-          No projects yet. A project is one job for one customer. Log what you spend on it, then bill those costs in a tap.
+          {t.projects.list.empty}
         </p>
       ) : (
         <>
-          <ProjectList projects={active} />
+          <ProjectList projects={active} t={t} />
           {done.length > 0 && (
             <details>
-              <summary className="cursor-pointer text-sm text-muted">Done ({done.length})</summary>
+              <summary className="cursor-pointer text-sm text-muted">{t.projects.list.doneCount(done.length)}</summary>
               <div className="mt-2">
-                <ProjectList projects={done} />
+                <ProjectList projects={done} t={t} />
               </div>
             </details>
           )}
@@ -37,7 +40,7 @@ export default async function ProjectsPage() {
   );
 }
 
-function ProjectList({ projects }: { projects: Awaited<ReturnType<ReturnType<typeof getStore>["listProjects"]>> }) {
+function ProjectList({ projects, t }: { projects: Awaited<ReturnType<ReturnType<typeof getStore>["listProjects"]>>; t: Messages }) {
   if (projects.length === 0) return null;
   return (
     <ul className="divide-y divide-line overflow-hidden rounded-lg border border-line bg-card">
@@ -47,12 +50,12 @@ function ProjectList({ projects }: { projects: Awaited<ReturnType<ReturnType<typ
             <div className="min-w-0">
               <p className="truncate font-medium">{p.name}</p>
               <p className="truncate text-xs text-muted">
-                {p.customer.display_name} · {fmtMoney(p.cost_total)} spent
+                {p.customer.display_name} · {t.projects.list.spent(fmtMoney(p.cost_total))}
               </p>
             </div>
             {p.unbilled_count > 0 && (
               <span className="pill shrink-0 bg-amber/20 text-brick">
-                {fmtMoney(p.unbilled_charge)} to bill
+                {t.projects.list.toBill(fmtMoney(p.unbilled_charge))}
               </span>
             )}
           </Link>

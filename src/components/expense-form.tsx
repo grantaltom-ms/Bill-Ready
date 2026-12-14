@@ -8,6 +8,7 @@ import { fmtMoney, todayISO } from "@/lib/money";
 import type { Expense } from "@/lib/types";
 import { PricingChoice, type Pricing } from "@/components/pricing-choice";
 import { shrinkImage } from "@/lib/shrink-image";
+import { useT } from "@/i18n/client";
 
 /** The global input style makes every input full width; a checkbox needs its own size. */
 const CHECKBOX = { width: 18, height: 18, padding: 0 } as const;
@@ -20,6 +21,8 @@ const pricingOf = (e?: Expense): Pricing => (!e ? "cost" : !e.billable ? "none" 
  */
 export function ExpenseForm({ projectId, expense, defaultMarkup = 15 }: { projectId: string; expense?: Expense; defaultMarkup?: number }) {
   const [result, action] = useActionState<ActionResult | null, FormData>(saveExpenseAction, null);
+  const t = useT();
+  const m = t.projects.cost;
   const formRef = useRef<HTMLFormElement>(null);
   const [pricing, setPricing] = useState<Pricing>(pricingOf(expense));
   const [amount, setAmount] = useState(expense ? String(expense.amount) : "");
@@ -54,21 +57,21 @@ export function ExpenseForm({ projectId, expense, defaultMarkup = 15 }: { projec
       {expense && <input type="hidden" name="id" value={expense.id} />}
 
       <div>
-        <label htmlFor="description">What was it?</label>
-        <input id="description" name="description" required maxLength={500} defaultValue={expense?.description} placeholder="Tile and grout" />
+        <label htmlFor="description">{m.whatWasIt}</label>
+        <input id="description" name="description" required maxLength={500} defaultValue={expense?.description} placeholder={m.descriptionPlaceholder} />
       </div>
       <div className="grid grid-cols-2 gap-3">
         <div className="min-w-0">
-          <label htmlFor="vendor">Where from</label>
-          <input id="vendor" name="vendor" maxLength={120} defaultValue={expense?.vendor ?? ""} placeholder="Home Depot" />
+          <label htmlFor="vendor">{m.vendor}</label>
+          <input id="vendor" name="vendor" maxLength={120} defaultValue={expense?.vendor ?? ""} placeholder={m.vendorPlaceholder} />
         </div>
         <div className="min-w-0">
-          <label htmlFor="expense_date">Date paid</label>
+          <label htmlFor="expense_date">{m.datePaid}</label>
           <input id="expense_date" name="expense_date" type="date" required defaultValue={expense?.expense_date ?? todayISO()} />
         </div>
       </div>
       <div>
-        <label htmlFor="amount">You paid</label>
+        <label htmlFor="amount">{m.youPaid}</label>
         <input
           id="amount"
           name="amount"
@@ -84,7 +87,7 @@ export function ExpenseForm({ projectId, expense, defaultMarkup = 15 }: { projec
 
       {pricing === "markup" && (
         <div>
-          <label htmlFor="markup_pct">Markup %</label>
+          <label htmlFor="markup_pct">{m.markup}</label>
           <input
             id="markup_pct"
             name="markup_pct"
@@ -101,18 +104,18 @@ export function ExpenseForm({ projectId, expense, defaultMarkup = 15 }: { projec
       {pricing !== "none" && (
         <label className="mb-0 flex items-center gap-2 text-sm">
           <input type="checkbox" name="taxable" className="shrink-0" style={CHECKBOX} checked={taxable} onChange={(e) => setTaxable(e.target.checked)} />
-          Charge sales tax on this
+          {m.taxThis}
         </label>
       )}
       {charge !== null && (
         <p className="text-sm text-muted" data-testid="charge-preview">
-          Customer will see <span className="font-semibold text-foreground tabular-nums">{fmtMoney(charge)}</span>
-          {taxable ? " plus tax" : ""}
+          {m.customerWillSee} <span className="font-semibold text-foreground tabular-nums">{fmtMoney(charge)}</span>
+          {taxable ? m.plusTax : ""}
         </p>
       )}
 
       <div>
-        <label htmlFor="receipt">Receipt photo (optional)</label>
+        <label htmlFor="receipt">{m.receiptPhoto}</label>
         <input
           id="receipt"
           name="receipt"
@@ -135,11 +138,11 @@ export function ExpenseForm({ projectId, expense, defaultMarkup = 15 }: { projec
             }
           }}
         />
-        {expense?.receipt_path && <p className="mt-1 text-xs text-muted">A receipt is saved. Adding a new one replaces it.</p>}
+        {expense?.receipt_path && <p className="mt-1 text-xs text-muted">{m.receiptSaved}</p>}
       </div>
 
       <FormMessage result={result} />
-      <SubmitButton pendingText={resizing ? "Preparing photo…" : "Saving…"}>{expense ? "Save cost" : "Add cost"}</SubmitButton>
+      <SubmitButton pendingText={resizing ? m.preparingPhoto : t.common.saving}>{expense ? m.save : m.add}</SubmitButton>
     </form>
   );
 }

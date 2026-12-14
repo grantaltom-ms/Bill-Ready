@@ -1,18 +1,16 @@
-/** Turn Supabase auth errors into something a contractor can act on. */
-export function friendlyAuthError(message: string): string {
+import { en, type Messages } from "@/i18n/messages/en";
+
+/** Turn Supabase auth errors into something a contractor can act on, in their language (English by default). */
+export function friendlyAuthError(message: string, t: Messages = en): string {
   const m = message.toLowerCase();
-  if (m.includes("rate limit") || m.includes("for security purposes")) {
-    return "Too many sign-in emails were sent recently. Wait a few minutes, then try again — or use the most recent link already in your inbox.";
-  }
-  if (m.includes("invalid") && m.includes("email")) return "That email address doesn't look right.";
+  if (m.includes("rate limit") || m.includes("for security purposes")) return t.auth.errors.rateLimit;
+  if (m.includes("invalid") && m.includes("email")) return t.auth.errors.badEmail;
   return message;
 }
 
-/** Messages for /login?error=… after a failed magic-link click. */
-export function loginErrorMessage(code: string | undefined): string | null {
+/** Messages for /login?error=… after a failed magic-link click, in the contractor's language (English by default). */
+export function loginErrorMessage(code: string | undefined, t: Messages = en): string | null {
   if (!code) return null;
-  if (code === "link") {
-    return "That sign-in link didn't work. It may have expired, been used already, or been opened in a different browser than the one you requested it from. Request a new link and open it on this same device.";
-  }
-  return "Sign-in didn't complete. Request a new link and try again.";
+  if (code === "link") return t.auth.errors.linkFailed;
+  return t.auth.errors.signInFailed;
 }

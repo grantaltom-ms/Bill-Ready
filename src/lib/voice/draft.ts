@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { MESSAGES, type Messages } from "@/i18n/messages";
 
 /** What the contractor said, turned into something the invoice form can show. */
 export interface DraftLine {
@@ -50,7 +51,9 @@ export function matchCustomer<T extends CustomerLike>(heard: string, customers: 
   return loose.length === 1 ? loose[0] : null;
 }
 
-export function normalizeDraft(raw: unknown, customers: CustomerLike[]): VoiceDraft {
+/** Warnings come back in the contractor's language (`t`, English by default). */
+export function normalizeDraft(raw: unknown, customers: CustomerLike[], t: Messages = MESSAGES.en): VoiceDraft {
+  const w = t.invoices.voice.warnings;
   const parsed = rawSchema.safeParse(raw);
   if (!parsed.success) throw new Error("The draft came back in a shape I couldn't read");
   const data = parsed.data;
@@ -61,8 +64,8 @@ export function normalizeDraft(raw: unknown, customers: CustomerLike[]): VoiceDr
     const description = l.description.trim();
     if (!description) return;
     const n = lines.length + 1;
-    if (!(l.rate > 0)) warnings.push(`Line ${n} (${description}) has no price. Fill it in before saving.`);
-    if (!(l.quantity > 0)) warnings.push(`Line ${n} had no quantity, so it's set to 1. Check it.`);
+    if (!(l.rate > 0)) warnings.push(w.noPrice(n, description));
+    if (!(l.quantity > 0)) warnings.push(w.noQuantity(n));
     lines.push({
       description,
       quantity: l.quantity > 0 ? l.quantity : 1,
@@ -73,9 +76,9 @@ export function normalizeDraft(raw: unknown, customers: CustomerLike[]): VoiceDr
 
   const heard = data.customer_name.trim();
   const match = heard ? matchCustomer(heard, customers) : null;
-  if (!heard) warnings.push("I didn't hear a customer name. Pick one below.");
-  else if (!match) warnings.push(`No customer named "${heard}". Pick one below, or add them first.`);
-  if (lines.length === 0) warnings.push("No line items came through. Try again, or type them in.");
+  if (!heard) warnings.push(w.noCustomerHeard);
+  else if (!match) warnings.push(w.unknownCustomer(heard));
+  if (lines.length === 0) warnings.push(w.noLines);
 
   return {
     customer_id: match?.id ?? null,

@@ -1,19 +1,22 @@
 "use client";
 
+import { useT } from "@/i18n/client";
+
 export type Pricing = "cost" | "markup" | "none";
 
 /** At cost / with markup / don't bill. Sets a hidden "pricing" field for the form. */
 export function PricingChoice({ value, onChange }: { value: Pricing; onChange: (p: Pricing) => void }) {
+  const m = useT().projects.pricing;
   return (
     <fieldset>
-      <legend className="mb-1 text-sm font-medium">Bill the customer</legend>
+      <legend className="mb-1 text-sm font-medium">{m.legend}</legend>
       <input type="hidden" name="pricing" value={value} />
       <div className="grid grid-cols-3 gap-2">
         {(
           [
-            ["cost", "At cost"],
-            ["markup", "With markup"],
-            ["none", "Don't bill"],
+            ["cost", m.atCost],
+            ["markup", m.withMarkup],
+            ["none", m.dontBill],
           ] as const
         ).map(([v, label]) => (
           <button

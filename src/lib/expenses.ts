@@ -1,5 +1,6 @@
 import { round2 } from "@/lib/money";
 import type { Expense, NewLine } from "@/lib/types";
+import type { Messages } from "@/i18n/messages";
 
 /**
  * What the customer is charged for one cost: the cost plus the contractor's markup.
@@ -35,10 +36,12 @@ export function isBillable(e: Pick<Expense, "billable" | "invoice_id">): boolean
   return e.billable && !e.invoice_id;
 }
 
-export function pricingLabel(e: Pick<Expense, "billable" | "markup_pct" | "taxable">): string {
-  if (!e.billable) return "Not billed";
-  const base = e.markup_pct > 0 ? `+${trimPct(e.markup_pct)}% markup` : "At cost";
-  return e.taxable ? `${base} · taxable` : base;
+/** How a cost is priced, in the contractor's language (the cost list on the project page). */
+export function pricingLabel(e: Pick<Expense, "billable" | "markup_pct" | "taxable">, t: Messages): string {
+  const m = t.projects.pricing;
+  if (!e.billable) return m.notBilled;
+  const base = e.markup_pct > 0 ? m.markupPct(trimPct(e.markup_pct)) : m.atCost;
+  return e.taxable ? m.taxable(base) : base;
 }
 
 function trimPct(n: number): string {

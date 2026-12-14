@@ -1,3 +1,51 @@
 import type { customers as en } from "../en/customers";
 
-export const customers: typeof en = {};
+export const customers: typeof en = {
+  title: "Clientes",
+  add: "Agregar cliente",
+  added: (n: number) => (n === 1 ? "Se agregó 1 cliente de tus facturas." : `Se agregaron ${n} clientes de tus facturas.`),
+  noneAdded: "No se agregaron clientes nuevos.",
+  skipped: (n: number) => (n === 1 ? " Se omitió 1 que ya estaba en tu lista." : ` Se omitieron ${n} que ya estaban en tu lista.`),
+  importLink: "Importar de facturas anteriores",
+  empty:
+    "Todavía no tienes clientes. Agrega a las personas a quienes les cobras (arrendadores, administradores de propiedades, dueños de casa), o impórtalas de facturas que ya hayas enviado.",
+  noContactInfo: "Sin datos de contacto",
+  detail: {
+    newInvoice: "Nueva factura",
+    projects: "Proyectos",
+    newProject: "Nuevo proyecto",
+    noProjects: "Todavía no hay proyectos para este cliente.",
+    spent: (amount: string) => `${amount} gastado`,
+    invoices: "Facturas",
+    noInvoices: "Todavía no hay facturas para este cliente.",
+    details: "Datos",
+  },
+  newTitle: "Nuevo cliente",
+  form: {
+    name: "Nombre",
+    namePlaceholder: "Roberto Hernández",
+    company: "Empresa (opcional)",
+    companyPlaceholder: "Propiedades Milestone",
+    email: "Correo",
+    phone: "Teléfono",
+    serviceAddress: "Dirección del trabajo",
+    serviceAddressPlaceholder: "Donde se hace el trabajo",
+    billingAddress: "Dirección de facturación (si es otra)",
+    qboName: "Nombre en QuickBooks (opcional)",
+    qboNamePlaceholder: "Tal como aparece en QuickBooks",
+    qboNameHint: "Se usa en las exportaciones para que QuickBooks encuentre al cliente correcto.",
+    notes: "Notas",
+    notesPlaceholder: "Código del portón, pago a 30 días, etc.",
+    saveChanges: "Guardar cambios",
+    saveCustomer: "Guardar cliente",
+  },
+  import: {
+    back: "← Clientes",
+    title: "Importar de facturas anteriores",
+    intro:
+      "Sube facturas que ya hayas enviado. Bill Ready encuentra a quién se le cobraron y tú eliges a quién agregar. Los que ya están en tus clientes se omiten. Los archivos no se guardan.",
+    nothingFound: "No se encontraron clientes en esas facturas.",
+    adding: "Agregando…",
+    addN: (n: number) => (n === 1 ? "Agregar 1 cliente" : `Agregar ${n} clientes`),
+  },
+};
