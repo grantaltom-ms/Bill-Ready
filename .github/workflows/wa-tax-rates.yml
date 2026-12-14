@@ -1,0 +1,14 @@
+name: WA tax rates probe
+on:
+  push:
+    branches: [job-city-tax]
+    paths: [scripts/fetch-wa-rate-files.sh, .github/workflows/wa-tax-rates.yml]
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: scripts/fetch-wa-rate-files.sh raw
+      - run: for f in raw/Rates_*/*; do echo "== $f"; head -5 "$f"; wc -l "$f"; done
+      - uses: actions/upload-artifact@v4
+        with: { name: wa-rates-raw, path: raw, retention-days: 3 }
