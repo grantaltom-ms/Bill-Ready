@@ -141,8 +141,9 @@ test("if Washington's rate changed since the city was answered, sending stops an
   expect(r.ok()).toBe(true);
 
   await page.getByRole("button", { name: "Email invoice" }).click();
-  await expect(page.getByRole("alert")).toContainText("Washington's sales tax rate for Renton is now 10.3% (it was 10.2%)");
-  await expect(page.getByRole("alert")).toContainText("$110.30");
+  const warning = page.getByRole("alert").filter({ hasText: "Washington's sales tax rate" });
+  await expect(warning).toContainText("Washington's sales tax rate for Renton is now 10.3% (it was 10.2%)");
+  await expect(warning).toContainText("$110.30");
   await expect(page.getByTestId("balance-due")).toHaveText("$110.30");
   await expect(page.locator(".pill").first()).toHaveText("draft");
 
