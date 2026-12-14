@@ -174,7 +174,7 @@ describe("Checkout session (bank transfer only)", () => {
     expect(out).toEqual({ sessionId: "cs_live_1", url: "https://checkout.stripe.com/c/pay/cs_live_1" });
 
     const params = calls.checkout.mock.calls[0][0] as Stripe.Checkout.SessionCreateParams;
-    expect(params.payment_method_types).toEqual(["us_bank_account"]);
+    expect(params.allowed_payment_method_types).toEqual(["us_bank_account"]);
     expect(JSON.stringify(params)).not.toContain("card");
     expect(params.payment_method_options?.us_bank_account?.verification_method).toBe("instant");
     expect(params).toMatchObject(BANK_TRANSFER_CHECKOUT);

@@ -66,8 +66,8 @@ export async function isAccountOnboarded(accountId: string): Promise<boolean> {
  * "instant" = the customer signs in to their bank through Stripe (Financial Connections) to
  * link the account, so there are no test deposits to wait for.
  */
-export const BANK_TRANSFER_CHECKOUT: Pick<Stripe.Checkout.SessionCreateParams, "payment_method_types" | "payment_method_options"> = {
-  payment_method_types: ["us_bank_account"],
+export const BANK_TRANSFER_CHECKOUT: Pick<Stripe.Checkout.SessionCreateParams, "allowed_payment_method_types" | "payment_method_options"> = {
+  allowed_payment_method_types: ["us_bank_account"],
   payment_method_options: {
     us_bank_account: {
       verification_method: "instant",
