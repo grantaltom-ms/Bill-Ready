@@ -9,7 +9,7 @@ const customer: Customer = {
 const base: Invoice = {
   id: "i1", contractor_id: "k1", customer_id: "c1", project_id: null, invoice_number: 1001, status: "sent", issue_date: "2026-10-14",
   due_date: "2026-11-13", subtotal: 310, tax_rate: 0.1035, tax_amount: 14.49, total: 324.49, amount_paid: 0,
-  notes: 'Thanks, "Bob"', public_token: "t", stripe_checkout_session_id: null, stripe_payment_url: null,
+  notes: 'Thanks, "Bob"', work_city: "Seattle", tax_location_code: "1726", tax_rate_source: "wa_dor", public_token: "t", stripe_checkout_session_id: null, stripe_payment_url: null,
   sent_at: null, paid_at: null, created_at: "", updated_at: "",
 };
 const lines: InvoiceLine[] = [
