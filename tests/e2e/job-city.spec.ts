@@ -127,7 +127,7 @@ test("the pay page doesn't take payment for a draft whose city isn't answered", 
   const customer = await page.context().newPage();
   await customer.goto(url);
   await expect(customer.getByTestId("pay-not-ready")).toContainText("isn't finished yet");
-  await expect(customer.getByRole("button", { name: /Pay .* by card/ })).toHaveCount(0);
+  await expect(customer.getByRole("button", { name: /^Pay / })).toHaveCount(0);
   await customer.close();
 });
 

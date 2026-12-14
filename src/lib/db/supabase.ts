@@ -26,6 +26,10 @@ const num = (v: unknown) => (v === null || v === undefined ? 0 : Number(v));
 function invoiceRow(r: Record<string, unknown>): Invoice {
   const out = { ...r } as Record<string, unknown>;
   for (const k of NUM_INVOICE) out[k] = num(r[k]);
+  out.bank_payment_amount = r.bank_payment_amount === null || r.bank_payment_amount === undefined ? null : Number(r.bank_payment_amount);
+  out.bank_payment_status = r.bank_payment_status ?? null;
+  out.bank_payment_updated_at = r.bank_payment_updated_at ?? null;
+  out.bank_payment_note = r.bank_payment_note ?? null;
   return out as unknown as Invoice;
 }
 function lineRow(r: Record<string, unknown>): InvoiceLine {
@@ -551,6 +555,20 @@ export const supabaseStore: Store = {
     }
     if (error) fail("Could not record payment", error);
     return paymentRow(data);
+  },
+
+  async setBankPaymentAdmin(id, patch) {
+    const sb = supabaseAdmin();
+    const { error } = await sb
+      .from("br_invoices")
+      .update({
+        bank_payment_status: patch.status,
+        bank_payment_amount: patch.amount ?? null,
+        bank_payment_note: patch.note ?? null,
+        bank_payment_updated_at: new Date().toISOString(),
+      })
+      .eq("id", id);
+    if (error) fail("Could not update bank transfer status", error);
   },
 
   async setInvoiceStatusAdmin(id, status, extra) {

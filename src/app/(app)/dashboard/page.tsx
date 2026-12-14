@@ -65,7 +65,7 @@ export default async function Dashboard() {
                   </div>
                   <div className="ml-3 flex flex-col items-end gap-1">
                     <span className="font-semibold">{fmtMoney(i.total)}</span>
-                    <StatusPill status={i.status} dueDate={i.due_date} />
+                    <StatusPill status={i.status} dueDate={i.due_date} bank={i.bank_payment_status} />
                   </div>
                 </Link>
               </li>

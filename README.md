@@ -1,6 +1,6 @@
 # Bill Ready
 
-Phone-first invoicing for property-maintenance contractors: build the invoice from the truck, email a pay link, get paid by card through Stripe, and hand the bookkeeper QuickBooks-ready CSVs.
+Phone-first invoicing for property-maintenance contractors: build the invoice from the truck, email a pay link, get paid by bank transfer (ACH) through Stripe, and hand the bookkeeper QuickBooks-ready CSVs.
 
 **Stack:** Next.js 16 (App Router) · Supabase (auth + Postgres) · Stripe Connect · Resend · Vercel
 
@@ -11,6 +11,7 @@ Phone-first invoicing for property-maintenance contractors: build the invoice fr
 - Invoice builder with line items, per-line taxable flag, live totals, notes
 - Invoice PDF, email send with pay link, public pay page (no login, long random token)
 - Stripe Connect (Express) onboarding; Checkout per invoice; platform fee in basis points (`br_contractors.platform_fee_bps`, default 100 = 1%)
+- Online payment is US bank transfer (ACH) only, no cards. A transfer shows as pending until Stripe says it cleared (then paid) or failed (customer can retry)
 - Webhook marks invoices paid; idempotent on event id *and* payment intent
 - Manual payments (check / cash / ACH), partial payments, void
 - Voice invoicing: tap "Speak the invoice", describe the job, and get a draft to review before saving (Whisper for speech, Claude for line items)
@@ -46,13 +47,16 @@ The schema is already applied to the project (migration `billready_initial_schem
 
 Projects and job costs add `supabase/migrations/20261201000000_billready_projects_expenses.sql`: tables `br_projects` and `br_expenses`, `br_invoices.project_id`, `br_invoice_lines.expense_id`, triggers that keep "which invoice is this cost on" in step with invoice lines (and refuse to bill a cost twice), and a private `br-receipts` storage bucket with one folder per contractor. It only adds; nothing existing changes. Apply it before deploying code that uses it. `br_expenses.source` / `source_ref` are there for later bank, card and WhatsApp feeds.
 
+Bank transfers add `supabase/migrations/20261214120000_billready_bank_transfer_status.sql`: `br_invoices.bank_payment_status` (`processing` / `failed`), `bank_payment_amount`, `bank_payment_updated_at`, `bank_payment_note`. A cleared transfer is a normal `br_payments` row with method `ach`. Additive only.
+
 Also enable **Authentication → Providers → Email** (magic link) and add `https://your-domain/auth/callback` (and the localhost one) to the redirect allow-list.
 
 ### Stripe
 
 1. Turn on **Connect** in the Stripe dashboard and choose Express accounts.
-2. Create a webhook endpoint at `https://your-domain/api/stripe/webhook` listening for `checkout.session.completed` and `account.updated`. Tick "Listen to events on Connected accounts" for `account.updated`.
-3. Put the signing secret in `STRIPE_WEBHOOK_SECRET`.
+2. Turn on **ACH Direct Debit** under Settings → Payment methods (customers pay by bank transfer only; Checkout asks for `us_bank_account` with instant bank sign-in).
+3. Create a webhook endpoint at `https://your-domain/api/stripe/webhook` listening for `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed` and `account.updated`. The two `async_payment` events are how a bank transfer clears or fails days later; without them invoices stay pending. Tick "Listen to events on Connected accounts" for `account.updated`.
+4. Put the signing secret in `STRIPE_WEBHOOK_SECRET`.
 
 Locally: `stripe listen --forward-to localhost:3000/api/stripe/webhook`.
 

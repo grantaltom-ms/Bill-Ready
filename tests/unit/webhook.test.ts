@@ -31,7 +31,8 @@ describe("Stripe webhook handler", () => {
     const after = await memoryStore.getInvoice(c.id, inv.id);
     expect(after!.status).toBe("paid");
     expect(after!.amount_paid).toBe(324.49);
-    expect(after!.payments[0].method).toBe("card");
+    // Online payments are bank transfers only now, so a cleared Checkout payment is ACH.
+    expect(after!.payments[0].method).toBe("ach");
   });
 
   it("ignores a replayed event (Stripe retries) without double-counting", async () => {
@@ -60,11 +61,15 @@ describe("Stripe webhook handler", () => {
     expect(after!.total - after!.amount_paid).toBe(300);
   });
 
-  it("ignores unpaid sessions and unknown invoices", async () => {
-    const { inv } = await seedInvoice();
-    const unpaid = checkoutEvent(inv.id, 100, "evt_u");
+  it("treats an unpaid session as a bank transfer in flight, not a payment; ignores unknown invoices", async () => {
+    const { c, inv } = await seedInvoice();
+    const unpaid = checkoutEvent(inv.id, 32449, "evt_u");
     (unpaid.data.object as unknown as { payment_status: string }).payment_status = "unpaid";
-    expect((await handleStripeEvent(unpaid, memoryStore)).handled).toBe(false);
+    expect((await handleStripeEvent(unpaid, memoryStore)).note).toBe("bank transfer processing");
+    const after = await memoryStore.getInvoice(c.id, inv.id);
+    expect(after!.payments).toHaveLength(0);
+    expect(after!.status).toBe("sent");
+    expect(after!.bank_payment_status).toBe("processing");
     expect((await handleStripeEvent(checkoutEvent("nope", 100, "evt_n"), memoryStore)).handled).toBe(false);
   });
 

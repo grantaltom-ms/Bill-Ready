@@ -12,19 +12,45 @@ export async function handleStripeEvent(event: Stripe.Event, store: Store): Prom
 
   switch (event.type) {
     case "checkout.session.completed": {
+      // The customer finished Stripe's page. A card would be paid now; a bank transfer is only
+      // started ("unpaid") and clears days later via async_payment_succeeded / _failed.
       const session = event.data.object as Stripe.Checkout.Session;
       const invoiceId = session.metadata?.invoice_id;
       if (!invoiceId) return { handled: false, note: "no invoice_id in metadata" };
-      if (session.payment_status !== "paid") return { handled: false, note: `payment_status=${session.payment_status}` };
-      const amount = round2((session.amount_total ?? 0) / 100);
-      const pi = typeof session.payment_intent === "string" ? session.payment_intent : session.payment_intent?.id ?? null;
-      const p = await store.addPaymentAdmin(invoiceId, {
-        amount,
-        method: "card",
-        stripe_payment_intent_id: pi,
-        note: "Paid online via Stripe",
+      if (session.payment_status === "paid") return recordCleared(session, invoiceId, store);
+      if (session.payment_status !== "unpaid") return { handled: false, note: `payment_status=${session.payment_status}` };
+      const inv = await store.getInvoiceAdmin(invoiceId);
+      if (!inv) return { handled: false, note: "invoice not found" };
+      // Events can arrive out of order: if this transfer already cleared, don't mark it pending.
+      const pi = paymentIntentId(session);
+      if (pi && inv.payments.some((p) => p.stripe_payment_intent_id === pi)) {
+        return { handled: false, note: "transfer already cleared" };
+      }
+      await store.setBankPaymentAdmin(invoiceId, { status: "processing", amount: centsToDollars(session.amount_total) });
+      return { handled: true, note: "bank transfer processing" };
+    }
+    case "checkout.session.async_payment_succeeded": {
+      const session = event.data.object as Stripe.Checkout.Session;
+      const invoiceId = session.metadata?.invoice_id;
+      if (!invoiceId) return { handled: false, note: "no invoice_id in metadata" };
+      return recordCleared(session, invoiceId, store);
+    }
+    case "checkout.session.async_payment_failed": {
+      const session = event.data.object as Stripe.Checkout.Session;
+      const invoiceId = session.metadata?.invoice_id;
+      if (!invoiceId) return { handled: false, note: "no invoice_id in metadata" };
+      const inv = await store.getInvoiceAdmin(invoiceId);
+      if (!inv) return { handled: false, note: "invoice not found" };
+      const pi = paymentIntentId(session);
+      if (pi && inv.payments.some((p) => p.stripe_payment_intent_id === pi)) {
+        return { handled: false, note: "transfer already cleared" };
+      }
+      await store.setBankPaymentAdmin(invoiceId, {
+        status: "failed",
+        amount: centsToDollars(session.amount_total),
+        note: "The bank transfer didn't go through.",
       });
-      return { handled: Boolean(p), note: p ? "payment recorded" : "invoice not found" };
+      return { handled: true, note: "bank transfer failed" };
     }
     case "account.updated": {
       const acct = event.data.object as Stripe.Account;
@@ -39,4 +65,26 @@ export async function handleStripeEvent(event: Stripe.Event, store: Store): Prom
     default:
       return { handled: false, note: `ignored ${event.type}` };
   }
+}
+
+function paymentIntentId(session: Stripe.Checkout.Session): string | null {
+  return typeof session.payment_intent === "string" ? session.payment_intent : session.payment_intent?.id ?? null;
+}
+
+function centsToDollars(cents: number | null | undefined): number | null {
+  return cents ? round2(cents / 100) : null;
+}
+
+/** Money arrived: record it as a payment (dedupes by payment intent) and clear any pending transfer. */
+async function recordCleared(session: Stripe.Checkout.Session, invoiceId: string, store: Store) {
+  const banked = (session.payment_method_types ?? ["us_bank_account"]).includes("us_bank_account");
+  const p = await store.addPaymentAdmin(invoiceId, {
+    amount: round2((session.amount_total ?? 0) / 100),
+    method: banked ? "ach" : "card",
+    stripe_payment_intent_id: paymentIntentId(session),
+    note: banked ? "Paid online by bank transfer" : "Paid online via Stripe",
+  });
+  if (!p) return { handled: false, note: "invoice not found" };
+  await store.setBankPaymentAdmin(invoiceId, { status: null });
+  return { handled: true, note: "payment recorded" };
 }

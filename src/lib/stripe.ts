@@ -62,8 +62,24 @@ export async function isAccountOnboarded(accountId: string): Promise<boolean> {
 }
 
 /**
- * A Checkout Session for one invoice. Money goes to the contractor's connected account;
- * the platform fee (basis points) is taken automatically.
+ * How customers pay online: US bank transfer (ACH Direct Debit) only, never a card.
+ * "instant" = the customer signs in to their bank through Stripe (Financial Connections) to
+ * link the account, so there are no test deposits to wait for.
+ */
+export const BANK_TRANSFER_CHECKOUT: Pick<Stripe.Checkout.SessionCreateParams, "allowed_payment_method_types" | "payment_method_options"> = {
+  allowed_payment_method_types: ["us_bank_account"],
+  payment_method_options: {
+    us_bank_account: {
+      verification_method: "instant",
+      financial_connections: { permissions: ["payment_method"] },
+    },
+  },
+};
+
+/**
+ * A Checkout Session for one invoice, payable by bank transfer only. Money goes to the
+ * contractor's connected account; the platform fee (basis points) is taken automatically.
+ * The transfer clears days later: see the checkout.session.async_payment_* webhook events.
  */
 export async function createInvoiceCheckout(
   inv: InvoiceWithDetails & { contractor: Contractor },
@@ -74,12 +90,13 @@ export async function createInvoiceCheckout(
     return { sessionId: `cs_test_${inv.id.slice(0, 8)}`, url: `${appUrl()}/pay/${inv.public_token}?mock_checkout=1` };
   }
   if (!inv.contractor.stripe_account_id || !inv.contractor.stripe_onboarded) {
-    throw new Error("Connect a Stripe account in Settings before taking card payments");
+    throw new Error("Connect a Stripe account in Settings before taking online payments");
   }
   const cents = toCents(amountDue);
   const fee = Math.round((cents * inv.contractor.platform_fee_bps) / 10_000);
   const session = await stripe().checkout.sessions.create({
     mode: "payment",
+    ...BANK_TRANSFER_CHECKOUT,
     line_items: [
       {
         quantity: 1,
