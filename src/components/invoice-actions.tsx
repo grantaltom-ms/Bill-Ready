@@ -16,6 +16,8 @@ export function InvoiceActions({ invoice, payUrl }: { invoice: InvoiceWithDetail
   const [seenResult, setSeenResult] = useState<ActionResult | null>(null);
   const formOpen = showPayment && !(payResult?.ok && payResult !== seenResult);
   const closed = invoice.status === "paid" || invoice.status === "void";
+  // A draft can't go out until the contractor has said where the work was done (sets the sales tax).
+  const needsCity = invoice.status === "draft" && !invoice.work_city;
 
   const copyLink = async () => {
     try {
@@ -32,9 +34,9 @@ export function InvoiceActions({ invoice, payUrl }: { invoice: InvoiceWithDetail
         <div className="grid grid-cols-2 gap-2">
           <button
             className="btn-primary col-span-2"
-            disabled={pending || !invoice.customer.email}
+            disabled={pending || !invoice.customer.email || needsCity}
             onClick={() => start(async () => setMsg(await sendInvoiceAction(invoice.id)))}
-            title={invoice.customer.email ? undefined : "Add an email to the customer first"}
+            title={needsCity ? "Answer where the work was done first" : invoice.customer.email ? undefined : "Add an email to the customer first"}
           >
             {pending ? "Sending…" : invoice.status === "draft" ? "Email invoice" : "Resend email"}
           </button>
@@ -42,7 +44,7 @@ export function InvoiceActions({ invoice, payUrl }: { invoice: InvoiceWithDetail
             Copy pay link
           </button>
           {invoice.status === "draft" ? (
-            <button className="btn-secondary" disabled={pending} onClick={() => start(async () => setMsg(await markSentAction(invoice.id)))}>
+            <button className="btn-secondary" disabled={pending || needsCity} onClick={() => start(async () => setMsg(await markSentAction(invoice.id)))}>
               Mark as sent
             </button>
           ) : (
@@ -58,6 +60,11 @@ export function InvoiceActions({ invoice, payUrl }: { invoice: InvoiceWithDetail
             </button>
           )}
         </div>
+      )}
+      {needsCity && !closed && (
+        <p className="text-xs text-muted" data-testid="needs-city">
+          Answer where the work was done to send this invoice.
+        </p>
       )}
       <FormMessage result={msg} />
       {payResult?.ok && !formOpen && <FormMessage result={payResult} />}

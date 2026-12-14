@@ -6,6 +6,8 @@ import { fmtMoney } from "@/lib/money";
 import { appUrl } from "@/lib/stripe";
 import { StatusPill } from "@/components/status";
 import { InvoiceActions } from "@/components/invoice-actions";
+import { JobCity } from "@/components/job-city";
+import { waRatesQuick } from "@/lib/tax/job-city";
 
 export default async function InvoicePage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -16,6 +18,9 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
   const project = invoice.project_id ? await store.getProject(contractor.id, invoice.project_id) : null;
   const due = invoice.total - invoice.amount_paid;
   const payUrl = `${appUrl()}/pay/${invoice.public_token}`;
+  const isDraft = invoice.status === "draft";
+  // City suggestions for the "where was the work done?" question; never hold the page up for them.
+  const cities = isDraft ? ((await waRatesQuick(invoice.issue_date))?.locations.map((l) => l.label) ?? []) : [];
 
   return (
     <div className="space-y-5">
@@ -47,6 +52,8 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
         </p>
       </div>
 
+      {isDraft && <JobCity invoice={invoice} cities={cities} />}
+
       <InvoiceActions invoice={invoice} payUrl={payUrl} />
 
       <section className="card">
@@ -66,7 +73,7 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
         </ul>
         <div className="mt-3 space-y-1 border-t border-line pt-3 text-sm">
           <Row label="Subtotal" value={fmtMoney(invoice.subtotal)} />
-          <Row label={`Tax (${(invoice.tax_rate * 100).toFixed(2)}%)`} value={fmtMoney(invoice.tax_amount)} />
+          <Row label={`Tax (${(invoice.tax_rate * 100).toFixed(2)}%${invoice.work_city ? `, ${invoice.work_city}` : ""})`} value={fmtMoney(invoice.tax_amount)} />
           <Row label="Total" value={fmtMoney(invoice.total)} bold />
           {invoice.amount_paid > 0 && <Row label="Paid" value={`−${fmtMoney(invoice.amount_paid)}`} />}
         </div>

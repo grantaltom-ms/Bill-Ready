@@ -1,4 +1,5 @@
 export type InvoiceStatus = "draft" | "sent" | "paid" | "overdue" | "void";
+export type TaxRateSource = "wa_dor" | "manual";
 export type PaymentMethod = "card" | "check" | "cash" | "ach" | "other";
 
 export interface Contractor {
@@ -60,6 +61,12 @@ export interface Invoice {
   total: number;
   amount_paid: number;
   notes: string | null;
+  /** Where the work was done, as the contractor answered before finalizing (e.g. "Renton"). */
+  work_city: string | null;
+  /** Washington DOR location code for work_city, when the rate came from DOR. */
+  tax_location_code: string | null;
+  /** "wa_dor" = rate looked up for work_city; "manual" = the contractor typed or changed it. */
+  tax_rate_source: TaxRateSource | null;
   public_token: string;
   stripe_checkout_session_id: string | null;
   stripe_payment_url: string | null;
@@ -114,6 +121,14 @@ export interface NewInvoice {
   tax_rate: number;
   notes?: string | null;
   lines: NewLine[];
+}
+
+/** The answer to "where was the work done?" and the rate it sets. */
+export interface InvoiceTaxLocation {
+  work_city: string;
+  tax_location_code: string | null;
+  tax_rate_source: TaxRateSource;
+  tax_rate: number;
 }
 
 export interface NewPayment {
