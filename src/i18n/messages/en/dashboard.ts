@@ -1,1 +1,15 @@
-export const dashboard = {};
+export const dashboard = {
+  connectTitle: "Connect Stripe to take bank transfer payments",
+  connectBody: "Takes about 5 minutes. Until then, you can still send invoices and record checks.",
+  outstanding: "Outstanding",
+  overdue: "Overdue",
+  paidThisMonth: "Paid this month",
+  readyToBill: (amount: string) => `${amount} in costs ready to bill`,
+  projectCount: (n: number) => `${n} projects`,
+  tapToBill: "tap to bill them",
+  newInvoice: "New invoice",
+  recentInvoices: "Recent invoices",
+  all: "All",
+  noInvoices: "No invoices yet. Add a customer, then create your first invoice.",
+  due: (date: string) => `due ${date}`,
+};
