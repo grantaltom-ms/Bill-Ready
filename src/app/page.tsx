@@ -8,7 +8,7 @@ export default function Home() {
         Bill <em>Ready</em>
       </h1>
       <p className="mt-3 max-w-sm text-muted">
-        Invoice the job from your truck. Get paid by card. Hand your bookkeeper a file that imports cleanly into QuickBooks.
+        Invoice the job from your truck. Get paid by bank transfer. Hand your bookkeeper a file that imports cleanly into QuickBooks.
       </p>
       <div className="mt-8 flex gap-3">
         <Link href="/login" className="btn-primary">

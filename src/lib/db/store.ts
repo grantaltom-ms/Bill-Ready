@@ -1,4 +1,5 @@
 import type {
+  BankPaymentStatus,
   Contractor,
   Expense,
   NewExpense,
@@ -70,6 +71,8 @@ export interface Store {
   getInvoiceAdmin(id: string): Promise<(InvoiceWithDetails & { contractor: Contractor }) | null>;
   recordStripeEvent(eventId: string, type: string): Promise<boolean>; // false if already processed
   addPaymentAdmin(invoiceId: string, input: NewPayment): Promise<Payment | null>;
+  /** Where the customer's online bank transfer stands (null = none in flight). */
+  setBankPaymentAdmin(id: string, patch: { status: BankPaymentStatus | null; amount?: number | null; note?: string | null }): Promise<void>;
   setInvoiceStatusAdmin(id: string, status: Invoice["status"], extra?: Partial<Pick<Invoice, "sent_at" | "stripe_checkout_session_id" | "stripe_payment_url">>): Promise<void>;
   updateContractorAdmin(id: string, patch: Partial<Pick<Contractor, "stripe_account_id" | "stripe_onboarded">>): Promise<void>;
 }

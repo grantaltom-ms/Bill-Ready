@@ -288,6 +288,10 @@ export const memoryStore: Store = {
       work_city: null,
       tax_location_code: null,
       tax_rate_source: null,
+      bank_payment_status: null,
+      bank_payment_amount: null,
+      bank_payment_updated_at: null,
+      bank_payment_note: null,
       public_token: randomBytes(18).toString("hex"),
       stripe_checkout_session_id: null,
       stripe_payment_url: null,
@@ -497,6 +501,15 @@ export const memoryStore: Store = {
     s.payments.push(p);
     recalc(inv);
     return p;
+  },
+  async setBankPaymentAdmin(id, patch) {
+    const inv = state().invoices.find((i) => i.id === id);
+    if (!inv) return;
+    inv.bank_payment_status = patch.status;
+    inv.bank_payment_amount = patch.amount ?? null;
+    inv.bank_payment_note = patch.note ?? null;
+    inv.bank_payment_updated_at = now();
+    inv.updated_at = now();
   },
   async setInvoiceStatusAdmin(id, status, extra) {
     const inv = state().invoices.find((i) => i.id === id);

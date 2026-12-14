@@ -36,7 +36,7 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
             </Link>
           )}
         </div>
-        <StatusPill status={invoice.status} dueDate={invoice.due_date} />
+        <StatusPill status={invoice.status} dueDate={invoice.due_date} bank={invoice.bank_payment_status} />
       </div>
 
       <div className="card">
@@ -51,6 +51,22 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
           {invoice.paid_at ? ` · Paid ${invoice.paid_at.slice(0, 10)}` : ""}
         </p>
       </div>
+
+      {invoice.status !== "paid" && invoice.status !== "void" && invoice.bank_payment_status === "processing" && (
+        <p className="callout" data-testid="bank-transfer-note">
+          {invoice.customer.display_name} started a bank transfer of{" "}
+          {fmtMoney(invoice.bank_payment_amount ?? due)}
+          {invoice.bank_payment_updated_at ? ` on ${invoice.bank_payment_updated_at.slice(0, 10)}` : ""}. Bank transfers take
+          about 4 business days to clear. This invoice will be marked paid when it does.
+        </p>
+      )}
+      {invoice.status !== "paid" && invoice.status !== "void" && invoice.bank_payment_status === "failed" && (
+        <p className="callout callout-error" data-testid="bank-transfer-note">
+          {invoice.customer.display_name}&apos;s bank transfer of {fmtMoney(invoice.bank_payment_amount ?? due)}
+          {invoice.bank_payment_updated_at ? ` (${invoice.bank_payment_updated_at.slice(0, 10)})` : ""} didn&apos;t go
+          through, so nothing was paid. They can try again from the same pay link.
+        </p>
+      )}
 
       {isDraft && <JobCity invoice={invoice} cities={cities} />}
 

@@ -1,5 +1,12 @@
 export type InvoiceStatus = "draft" | "sent" | "paid" | "overdue" | "void";
 export type TaxRateSource = "wa_dor" | "manual";
+/**
+ * Where the customer's online bank transfer (ACH) stands, before it becomes a payment.
+ * "processing": started at Stripe, not cleared yet (takes a few business days).
+ * "failed": the bank turned it down; the customer can try again from the same pay link.
+ * null: no transfer in flight. A cleared transfer is a Payment row, not a status here.
+ */
+export type BankPaymentStatus = "processing" | "failed";
 export type PaymentMethod = "card" | "check" | "cash" | "ach" | "other";
 
 export interface Contractor {
@@ -67,6 +74,12 @@ export interface Invoice {
   tax_location_code: string | null;
   /** "wa_dor" = rate looked up for work_city; "manual" = the contractor typed or changed it. */
   tax_rate_source: TaxRateSource | null;
+  bank_payment_status: BankPaymentStatus | null;
+  /** Amount of the transfer in flight (or the one that failed). */
+  bank_payment_amount: number | null;
+  bank_payment_updated_at: string | null;
+  /** Short reason shown when a transfer failed. */
+  bank_payment_note: string | null;
   public_token: string;
   stripe_checkout_session_id: string | null;
   stripe_payment_url: string | null;

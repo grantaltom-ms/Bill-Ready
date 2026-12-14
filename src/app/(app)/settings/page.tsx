@@ -21,16 +21,16 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
       <h1 className="text-xl font-medium">Settings</h1>
 
       <section className="card space-y-3">
-        <h2 className="font-medium">Card payments</h2>
+        <h2 className="font-medium">Online payments</h2>
         {contractor.stripe_onboarded ? (
           <p className="text-sm text-ok" data-testid="stripe-status">
-            Stripe connected. Customers can pay invoices online, and payouts go to your bank.
+            Stripe connected. Customers can pay invoices online by bank transfer (ACH), and payouts go to your bank.
           </p>
         ) : (
           <>
             <p className="text-sm text-muted" data-testid="stripe-status">
-              Connect a Stripe account to take card payments. Stripe verifies your identity and bank; Bill Ready never sees your bank details.
-              A {contractor.platform_fee_bps / 100}% platform fee is added to Stripe&apos;s processing fee on each card payment.
+              Connect a Stripe account so customers can pay invoices online by bank transfer (ACH). Cards aren&apos;t accepted. Stripe verifies your identity and bank; Bill Ready never sees your bank details.
+              A {contractor.platform_fee_bps / 100}% platform fee is added to Stripe&apos;s processing fee on each online payment.
             </p>
             <ConnectStripe label={contractor.stripe_account_id ? "Finish Stripe setup" : "Connect Stripe"} />
           </>

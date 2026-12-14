@@ -22,7 +22,11 @@ export default async function PayPage({
   const isPaid = inv.status === "paid";
   // A draft whose contractor hasn't said where the work was done isn't finished (its tax may change).
   const unfinished = inv.status === "draft" && !inv.work_city;
-  const canPay = !isPaid && !unfinished && inv.status !== "void" && due > 0 && inv.contractor.stripe_onboarded;
+  // A bank transfer already on its way: don't offer a second one (that would pay twice).
+  const transferPending = !isPaid && inv.bank_payment_status === "processing";
+  const transferFailed = !isPaid && inv.bank_payment_status === "failed";
+  const canPay =
+    !isPaid && !unfinished && !transferPending && inv.status !== "void" && due > 0 && inv.contractor.stripe_onboarded;
 
   return (
     <main className="mx-auto w-full max-w-lg flex-1 px-5 py-8">
@@ -42,9 +46,21 @@ export default async function PayPage({
         <p className="mt-1 text-xs text-muted">
           Invoice #{inv.invoice_number} · Due {fmtDateUS(inv.due_date)}
         </p>
-        {paid && !isPaid && (
+        {transferPending && (
+          <p className="callout mt-3" data-testid="transfer-pending">
+            Thank you. Your bank transfer of {fmtMoney(inv.bank_payment_amount ?? due)} is on its way. Bank transfers take
+            about 4 business days to clear, and this page will show it as paid when it does.
+          </p>
+        )}
+        {paid && !isPaid && !transferPending && !transferFailed && (
           <p className="callout mt-3">
-            Thank you. Your payment is processing and will show here soon.
+            Thank you. Your bank transfer is starting and will show here soon.
+          </p>
+        )}
+        {transferFailed && inv.status !== "void" && (
+          <p className="callout callout-error mt-3" data-testid="transfer-failed">
+            Your last bank transfer didn&apos;t go through, so nothing was taken. You can try again below, or contact{" "}
+            {inv.contractor.business_name}.
           </p>
         )}
         {isPaid && (
@@ -62,8 +78,11 @@ export default async function PayPage({
 
       {canPay && !mock_checkout && (
         <form action={startCheckoutAction.bind(null, token)} className="mt-4">
-          <button className="btn-primary w-full text-lg">Pay {fmtMoney(due)} by card</button>
-          <p className="mt-2 text-center text-xs text-muted">Secure checkout by Stripe</p>
+          <button className="btn-primary w-full text-lg">Pay {fmtMoney(due)} by bank transfer</button>
+          <p className="mt-2 text-center text-xs text-muted">
+            Pay straight from your checking or savings account (ACH). You&apos;ll sign in to your bank through Stripe.
+            Cards aren&apos;t accepted.
+          </p>
         </form>
       )}
       {!isPaid && !unfinished && inv.status !== "void" && !inv.contractor.stripe_onboarded && (

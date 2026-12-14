@@ -376,6 +376,8 @@ export async function startCheckoutAction(token: string) {
   if (!inv) redirect("/");
   // A draft the contractor hasn't said where the work was done for isn't finished yet.
   if (inv.status === "draft" && !inv.work_city) redirect(`/pay/${token}`);
+  // A bank transfer is already on its way; a second one would pay twice.
+  if (inv.bank_payment_status === "processing" && inv.status !== "paid") redirect(`/pay/${token}`);
   const { sessionId, url } = await createInvoiceCheckout(inv);
   await store.setInvoiceStatusAdmin(inv.id, inv.status === "draft" ? "sent" : inv.status, {
     stripe_checkout_session_id: sessionId,

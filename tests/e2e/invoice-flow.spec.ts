@@ -2,7 +2,8 @@ import { expect, test, type Page } from "@playwright/test";
 
 /**
  * Core flow: sign in → set up business → add customer → build invoice → email it →
- * customer pays via (mock) Stripe Checkout → webhook marks it paid → QuickBooks CSV export.
+ * customer pays by bank transfer via (mock) Stripe Checkout → pending → Stripe says it cleared →
+ * paid → QuickBooks CSV export. Bank transfers only: cards aren't offered.
  * Then repeat with several more invoices, a partial check payment, and an edit, because
  * the bugs that matter show up on the fifth invoice, not the first.
  */
@@ -68,6 +69,45 @@ async function payLink(page: Page): Promise<string> {
   return page.evaluate(() => navigator.clipboard.readText());
 }
 
+/**
+ * Stripe's word, days later, that a bank transfer cleared or failed. Posted to the real webhook
+ * the way Stripe does (test mode trusts the body instead of checking the signature).
+ */
+let settleCount = 0;
+async function settleTransfer(page: Page, invoiceId: string, cents: number, outcome: "succeeded" | "failed") {
+  settleCount += 1;
+  const body = {
+    id: `evt_settle_${settleCount}`,
+    type: `checkout.session.async_payment_${outcome}`,
+    data: {
+      object: {
+        id: `cs_settle_${settleCount}`,
+        payment_status: outcome === "succeeded" ? "paid" : "unpaid",
+        payment_method_types: ["us_bank_account"],
+        amount_total: cents,
+        payment_intent: `pi_mock_settle_${settleCount}`,
+        metadata: { invoice_id: invoiceId },
+      },
+    },
+  };
+  const r = await page.request.post("/api/stripe/webhook", { data: body });
+  expect(r.ok()).toBe(true);
+  expect((await r.json()).handled).toBe(true);
+}
+
+/** The customer starts a bank transfer on the pay page (mock Stripe), which leaves it pending. */
+async function startTransfer(customerPage: Page, amount: string) {
+  await expect(customerPage.getByText(/by card/i)).toHaveCount(0);
+  await customerPage.getByRole("button", { name: `Pay ${amount} by bank transfer` }).click();
+  await expect(customerPage.getByTestId("mock-checkout")).toBeVisible();
+  await customerPage.getByRole("button", { name: `Pay ${amount}`, exact: true }).click();
+  await expect(customerPage.getByTestId("transfer-pending")).toContainText(`bank transfer of ${amount} is on its way`, {
+    timeout: 15_000,
+  });
+  // No second "Pay" button while one transfer is on its way.
+  await expect(customerPage.getByRole("button", { name: /by bank transfer/ })).toHaveCount(0);
+}
+
 test.describe.configure({ mode: "serial" });
 
 test("contractor signs in, invoices a customer, gets paid, exports to QuickBooks", async ({ page }) => {
@@ -127,22 +167,33 @@ test("contractor signs in, invoices a customer, gets paid, exports to QuickBooks
   expect(pdf.headers()["content-type"]).toContain("application/pdf");
   expect((await pdf.body()).subarray(0, 5).toString()).toBe("%PDF-");
 
-  // --- customer opens the pay page (no login) and pays by card
+  // --- customer opens the pay page (no login) and starts a bank transfer (no card option)
   const url = await payLink(page);
   expect(url).toMatch(/\/pay\/[0-9a-f]{36}$/);
   const customerPage = await page.context().newPage();
   await customerPage.goto(url);
   await expect(customerPage.getByTestId("pay-amount")).toHaveText("$324.49");
-  await customerPage.getByRole("button", { name: "Pay $324.49 by card" }).click();
-  await expect(customerPage.getByTestId("mock-checkout")).toBeVisible();
-  await customerPage.getByRole("button", { name: "Pay $324.49" }).click();
-  await expect(customerPage.getByTestId("paid-banner")).toContainText("Paid", { timeout: 15_000 });
+  await startTransfer(customerPage, "$324.49");
+
+  // --- contractor sees it pending, not paid
+  await page.goto(`/invoices/${invoiceId}`);
+  await expect(page.locator(".pill").first()).toHaveText("sent");
+  await expect(page.getByTestId("bank-status")).toHaveText("transfer pending");
+  await expect(page.getByTestId("bank-transfer-note")).toContainText("started a bank transfer of $324.49");
+  await expect(page.getByTestId("balance-due")).toHaveText("$324.49");
+
+  // --- days later Stripe says it cleared
+  await settleTransfer(page, invoiceId, 32449, "succeeded");
+  await customerPage.reload();
+  await expect(customerPage.getByTestId("paid-banner")).toContainText("Paid");
+  await expect(customerPage.getByTestId("transfer-pending")).toHaveCount(0);
   await customerPage.close();
 
   // --- contractor sees it paid
   await page.goto(`/invoices/${invoiceId}`);
   await expect(page.locator(".pill").first()).toHaveText("paid");
-  await expect(page.getByText("Paid online via Stripe")).toBeVisible();
+  await expect(page.getByTestId("bank-status")).toHaveCount(0);
+  await expect(page.getByText("Paid online by bank transfer")).toBeVisible();
   await page.goto("/dashboard");
   await expect(page.getByText("Paid this month").locator("..")).toContainText("$324.49");
   await expect(page.getByText("Outstanding").locator("..")).toContainText("$0.00");
@@ -158,7 +209,7 @@ test("contractor signs in, invoices a customer, gets paid, exports to QuickBooks
   expect(csv).toContain("InSinkErator Badger 5 disposal,1,140,140.00,Y");
   const pay = await (await page.request.get("/api/export?type=payments")).text();
   expect(pay).toContain("1001,Milestone Properties — Galer Crest,");
-  expect(pay).toContain(",324.49,card,pi_mock_");
+  expect(pay).toContain(",324.49,ach,pi_mock_settle_");
   const cust = await (await page.request.get("/api/export?type=customers")).text();
   expect(cust).toContain("Milestone Properties — Galer Crest,,ap@rentmilestone.com");
 });
@@ -224,7 +275,62 @@ test("repeated use: five more invoices, partial check payment, edit, void, numbe
   expect(r1.handled).toBe(true);
   expect(r2.note).toBe("duplicate event");
   await page.goto(`/invoices/${ids[0]}`);
-  await expect(page.getByText("$40.00")).toHaveCount(2); // one check for $40 + one card $40, not three
+  await expect(page.getByText("$40.00")).toHaveCount(2); // one check for $40 + one online $40, not three
+});
+
+test("bank transfers across several invoices: pending, failed then retried, cleared", async ({ page }) => {
+  const customerId = await addCustomer(page, "Rainier Rentals", "office@example.com");
+  const invoices: { id: string; url: string; amount: string; cents: number }[] = [];
+  for (const [i, rate] of ["250", "480", "1200"].entries()) {
+    const id = await createInvoice(page, customerId, [{ desc: `Bank job ${i + 1}`, qty: "1", rate }], "0");
+    await answerCity(page, "Seattle");
+    await page.getByRole("button", { name: "Mark as sent" }).click();
+    await expect(page.locator(".pill").first()).toHaveText("sent");
+    const amount = `$${Number(rate).toLocaleString("en-US")}.00`;
+    invoices.push({ id, url: await payLink(page), amount, cents: Number(rate) * 100 });
+  }
+  const customerPage = await page.context().newPage();
+
+  // Each customer payment starts as pending, on its own invoice only.
+  for (const inv of invoices) {
+    await customerPage.goto(inv.url);
+    await startTransfer(customerPage, inv.amount);
+  }
+  await page.goto("/invoices");
+  const rows = page.getByRole("main").getByRole("listitem").filter({ hasText: "Rainier Rentals" });
+  await expect(rows).toHaveCount(3);
+  for (let i = 0; i < 3; i++) await expect(rows.nth(i).getByTestId("bank-status")).toHaveText("transfer pending");
+
+  // The second one bounces: nothing is paid, both sides see it failed, and the customer tries again.
+  const [first, second, third] = invoices;
+  await settleTransfer(page, second.id, second.cents, "failed");
+  await page.goto(`/invoices/${second.id}`);
+  await expect(page.locator(".pill").first()).toHaveText("sent");
+  await expect(page.getByTestId("bank-status")).toHaveText("transfer failed");
+  await expect(page.getByTestId("bank-transfer-note")).toContainText("didn't go through");
+  await expect(page.getByTestId("balance-due")).toHaveText(second.amount);
+  await customerPage.goto(second.url);
+  await expect(customerPage.getByTestId("transfer-failed")).toContainText("didn't go through");
+  await startTransfer(customerPage, second.amount);
+  await expect(customerPage.getByTestId("transfer-failed")).toHaveCount(0);
+
+  // All three clear, out of order, each paid once.
+  await settleTransfer(page, third.id, third.cents, "succeeded");
+  await settleTransfer(page, second.id, second.cents, "succeeded");
+  await settleTransfer(page, first.id, first.cents, "succeeded");
+  for (const inv of invoices) {
+    await page.goto(`/invoices/${inv.id}`);
+    await expect(page.locator(".pill").first()).toHaveText("paid");
+    await expect(page.getByTestId("bank-status")).toHaveCount(0);
+    await expect(page.getByText("Paid online by bank transfer")).toHaveCount(1);
+    await customerPage.goto(inv.url);
+    await expect(customerPage.getByTestId("paid-banner")).toContainText("Paid");
+    await expect(customerPage.getByRole("button", { name: /by bank transfer/ })).toHaveCount(0);
+  }
+  await customerPage.close();
+
+  const csv = await (await page.request.get("/api/export?type=payments")).text();
+  expect(csv.match(/Rainier Rentals,[^\r\n]*,ach,pi_mock_settle_/g)).toHaveLength(3);
 });
 
 test("a failed sign-in link explains what to do", async ({ page }) => {
