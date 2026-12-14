@@ -47,7 +47,8 @@ async function expectAllSpanish(page: Page, where: string) {
 }
 
 /** A Spanish date like "14 dic 2026". */
-const SPANISH_DATE = /\b\d{1,2} (ene|feb|mar|abr|may|jun|jul|ago|sep|oct|nov|dic) \d{4}\b/;
+// No leading \b: in a row's text the amount runs straight into the date ("$22.5014 dic 2026").
+const SPANISH_DATE = /\d{1,2} (ene|feb|mar|abr|may|jun|jul|ago|sep|oct|nov|dic) \d{4}\b/;
 
 /** A fresh phone: no cookies, so the login page starts in English. */
 async function signInOnNewPhone(browser: Browser) {
