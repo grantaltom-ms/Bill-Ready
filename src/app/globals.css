@@ -1,27 +1,32 @@
 @import "tailwindcss";
 
-/* Milestone Properties design tokens (see the Milestone design guide).
-   Ink, muted and strong-line values are chosen to sit with the guide's palette. */
+/* Bill Ready look: "Simple steps" layout (Dec 2026).
+   Lexend for headings, money and buttons; Inter for everything else.
+   Light grey page, white rounded cards, one orange action color.
+   The older token names (navy, evergreen, brick...) are kept so every screen picks up the new
+   colors without renaming classes: navy = dark ink, evergreen = done/paid green,
+   brick = late/problem red-orange, amber = waiting yellow. */
 :root {
-  --navy: #1a2e44;
-  --navy-press: #122236;
-  --evergreen: #2e6b5e;
-  --moss: #3d7a5f;
-  --evergreen-press: #2a5c46;
-  --amber: #c8922a;
-  --brick: #8b4a2f;
-  --parchment: #faf7f2;
-  --cream: #f5f1e8;
+  --navy: #1f2937;
+  --navy-press: #111827;
+  --evergreen: #166534;
+  --moss: #15803d;
+  --evergreen-press: #14532d;
+  --amber: #b45309;
+  --brick: #9a3412;
+  --parchment: #f3f4f6;
+  --cream: #f3f4f6;
 
-  --background: var(--parchment);
-  --foreground: #0b1b2b;
+  --background: #f3f4f6;
+  --foreground: #1f2937;
   --card: #ffffff;
-  --muted: #5b6672;
-  --line: rgba(11, 27, 43, 0.1);
-  --line-strong: rgba(11, 27, 43, 0.22);
-  --accent: var(--evergreen);
+  --muted: #4b5563;
+  --line: #e5e7eb;
+  --line-strong: #d1d5db;
+  --accent: #c2410c;
+  --accent-press: #9a3412;
   --accent-ink: #ffffff;
-  --accent-soft: rgba(46, 107, 94, 0.1);
+  --accent-soft: #fde8dc;
   --danger: var(--brick);
   --warn: var(--brick);
   --ok: var(--evergreen);
@@ -47,51 +52,67 @@
   --color-brick: var(--brick);
   --color-parchment: var(--parchment);
   --color-cream: var(--cream);
-  --font-sans: var(--font-dm-sans), system-ui, sans-serif;
-  --font-display: var(--font-playfair), Georgia, serif;
+  /* Small print is a little bigger than Tailwind's defaults (12px/14px) so it reads outdoors. */
+  --text-xs: 0.8125rem;
+  --text-xs--line-height: 1.15rem;
+  --text-sm: 0.9375rem;
+  --text-sm--line-height: 1.35rem;
+  --font-sans: var(--font-inter), system-ui, sans-serif;
+  --font-display: var(--font-lexend), system-ui, sans-serif;
 }
 
 html,
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: var(--font-dm-sans), system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  line-height: 1.6;
+  font-family: var(--font-inter), system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font-size: 16px;
+  line-height: 1.55;
   -webkit-tap-highlight-color: transparent;
 }
 
 h1,
 h2,
-h3 {
-  font-family: var(--font-playfair), Georgia, serif;
+h3,
+.font-display {
+  font-family: var(--font-lexend), system-ui, sans-serif;
   color: var(--navy);
-  line-height: 1.2;
-  letter-spacing: -0.005em;
+  font-weight: 600;
+  line-height: 1.25;
+}
+h1 {
+  font-size: 1.375rem;
 }
 h1 em,
 h2 em {
-  color: var(--evergreen);
+  color: var(--accent);
+  font-style: normal;
+}
+/* Money and other figures people read at a glance. */
+.money {
+  font-family: var(--font-lexend), system-ui, sans-serif;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
 }
 
 .eyebrow {
-  @apply text-xs font-medium uppercase text-evergreen;
-  letter-spacing: 0.18em;
+  @apply text-sm font-semibold text-accent;
 }
 
 input,
 select,
 textarea {
-  @apply w-full rounded border bg-card px-3 py-2.5 text-base outline-none;
+  @apply w-full rounded-xl border bg-card px-3.5 py-3 text-base outline-none;
   border-color: var(--line-strong);
 }
 input:focus,
 select:focus,
 textarea:focus {
-  border-color: var(--evergreen);
+  border-color: var(--accent);
   box-shadow: 0 0 0 3px var(--accent-soft);
 }
 label {
-  @apply mb-1 block text-sm font-medium text-muted;
+  @apply mb-1 block text-[15px] font-medium text-muted;
 }
 
 .btn,
@@ -99,34 +120,34 @@ label {
 .btn-secondary,
 .btn-ghost,
 .btn-danger {
-  @apply inline-flex items-center justify-center gap-2 rounded border-2 border-transparent px-4 py-2.5 text-base font-medium disabled:opacity-50;
+  @apply inline-flex min-h-12 items-center justify-center gap-2 rounded-xl border-2 border-transparent px-4 py-2.5 text-base font-semibold disabled:opacity-50;
+  font-family: var(--font-lexend), system-ui, sans-serif;
   transition:
     background-color 0.2s cubic-bezier(0.4, 0, 0.2, 1),
     color 0.2s cubic-bezier(0.4, 0, 0.2, 1),
     border-color 0.2s cubic-bezier(0.4, 0, 0.2, 1);
 }
 .btn-primary {
-  @apply bg-evergreen text-accent-ink;
+  @apply min-h-14 bg-accent text-accent-ink text-[17px];
 }
 .btn-primary:hover:not(:disabled) {
-  background: var(--moss);
+  background: var(--accent-press);
 }
 .btn-primary:active:not(:disabled) {
-  background: var(--evergreen-press);
+  background: var(--accent-press);
 }
 .btn-secondary {
   @apply bg-card text-navy;
-  border-color: var(--navy);
+  border-color: var(--line-strong);
 }
 .btn-secondary:hover:not(:disabled) {
-  background: var(--navy);
-  color: var(--cream);
+  border-color: var(--navy);
 }
 .btn-ghost {
-  @apply text-evergreen;
+  @apply text-navy underline underline-offset-4;
 }
 .btn-ghost:hover:not(:disabled) {
-  text-decoration: underline;
+  color: var(--accent);
 }
 .btn-danger {
   @apply bg-card text-brick;
@@ -134,40 +155,48 @@ label {
 }
 .btn-danger:hover:not(:disabled) {
   background: var(--brick);
-  color: var(--cream);
+  color: #ffffff;
 }
 .card {
-  @apply rounded-lg border border-line bg-card p-4;
+  @apply rounded-2xl bg-card p-4;
 }
 .callout {
-  @apply rounded-md px-3 py-2 text-sm;
-  border-left: 3px solid var(--evergreen);
-  background: var(--accent-soft);
+  @apply rounded-xl px-3.5 py-2.5 text-[15px];
+  border-left: 4px solid var(--evergreen);
+  background: #ecfdf3;
   color: var(--navy);
 }
 .callout-warn {
   border-left-color: var(--amber);
-  background: rgba(200, 146, 42, 0.12);
+  background: #fef3c7;
 }
 .callout-error {
   border-left-color: var(--brick);
-  background: rgba(139, 74, 47, 0.08);
+  background: var(--accent-soft);
   color: var(--brick);
 }
+/* Status chips: plain words in sentence case, never all caps. */
 .pill {
-  @apply inline-flex items-center rounded-[3px] px-2 py-0.5 text-xs font-medium uppercase;
-  letter-spacing: 0.1em;
+  @apply inline-block rounded-lg px-2 py-0.5 text-sm leading-snug font-semibold;
+}
+.pill::first-letter {
+  text-transform: uppercase;
+}
+/* A section heading inside a list, e.g. "Needs attention · 1". */
+.group-heading {
+  @apply mb-1.5 mt-4 text-[15px] font-semibold text-muted;
+  font-family: var(--font-lexend), system-ui, sans-serif;
 }
 
 @media (prefers-reduced-motion: no-preference) {
   main {
-    animation: fade-up 0.4s cubic-bezier(0.4, 0, 0.2, 1) both;
+    animation: fade-up 0.3s cubic-bezier(0.4, 0, 0.2, 1) both;
   }
 }
 @keyframes fade-up {
   from {
     opacity: 0;
-    transform: translateY(12px);
+    transform: translateY(8px);
   }
   to {
     opacity: 1;

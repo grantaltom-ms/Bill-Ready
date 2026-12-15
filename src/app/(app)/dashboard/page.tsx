@@ -1,13 +1,13 @@
 import Link from "next/link";
 import { requireContractor } from "@/lib/auth";
 import { getStore } from "@/lib/db";
-import { fmtDate, fmtMoney, todayISO } from "@/lib/money";
-import { getLocale, getT } from "@/i18n/server";
-import { StatusPill } from "@/components/status";
+import { fmtMoney, todayISO } from "@/lib/money";
+import { getT } from "@/i18n/server";
+import { ChevronRight, HardHat, Plus, ReceiptText, Users } from "lucide-react";
 
 export default async function Dashboard() {
   const { contractor } = await requireContractor();
-  const [t, locale] = await Promise.all([getT(), getLocale()]);
+  const t = await getT();
   const store = getStore();
   const [invoices, projects] = await Promise.all([store.listInvoices(contractor.id), store.listProjects(contractor.id)]);
   const toBill = projects.filter((p) => p.unbilled_count > 0);
@@ -20,70 +20,113 @@ export default async function Dashboard() {
   const paidThisMonth = invoices
     .filter((i) => i.status === "paid" && (i.paid_at ?? "").startsWith(month))
     .reduce((a, i) => a + i.amount_paid, 0);
+  const daysBetween = (from: string, to: string) => Math.round((Date.parse(to) - Date.parse(from)) / 86_400_000);
+  // What needs the contractor, most urgent first: bank transfers that bounced, then late invoices.
+  const failed = invoices.filter((i) => i.status === "sent" && i.bank_payment_status === "failed");
+  const late = open
+    .filter((i) => i.due_date < today && i.bank_payment_status !== "failed")
+    .sort((a, b) => a.due_date.localeCompare(b.due_date));
+  const nothing = failed.length === 0 && late.length === 0 && toBill.length === 0;
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
       {!contractor.stripe_onboarded && (
-        <Link href="/settings" className="card block border-accent/40 bg-accent-soft">
-          <p className="font-semibold text-accent">{t.dashboard.connectTitle}</p>
-          <p className="text-sm text-muted">{t.dashboard.connectBody}</p>
+        <Link href="/settings" className="card block border-2 border-accent/30">
+          <p className="font-display text-accent">{t.dashboard.connectTitle}</p>
+          <p className="text-[15px] text-muted">{t.dashboard.connectBody}</p>
         </Link>
       )}
-      <div className="grid grid-cols-3 gap-3">
-        <Stat label={t.dashboard.outstanding} value={fmtMoney(outstanding)} />
-        <Stat label={t.dashboard.overdue} value={fmtMoney(overdue)} tone={overdue > 0 ? "warn" : undefined} />
-        <Stat label={t.dashboard.paidThisMonth} value={fmtMoney(paidThisMonth)} tone="ok" />
-      </div>
-      {toBill.length > 0 && (
-        <Link href={toBill.length === 1 ? `/projects/${toBill[0].id}` : "/projects"} className="card block" data-testid="unbilled-card">
-          <p className="font-semibold">{t.dashboard.readyToBill(fmtMoney(toBillCost))}</p>
-          <p className="text-sm text-muted">
-            {toBill.length === 1 ? toBill[0].name : t.dashboard.projectCount(toBill.length)} · {t.dashboard.tapToBill}
+
+      <section className="card px-5" data-testid="owed-card">
+        <p className="text-[15px] text-muted">{t.dashboard.owedToYou}</p>
+        <p className="money text-[2rem] leading-tight" data-testid="outstanding">
+          {fmtMoney(outstanding)}
+        </p>
+        {overdue > 0 && (
+          <p className="text-[15px] font-semibold text-warn" data-testid="overdue">
+            {t.dashboard.lateShare(fmtMoney(overdue))}
           </p>
-        </Link>
-      )}
-      <Link href="/invoices/new" className="btn-primary w-full">
-        {t.dashboard.newInvoice}
-      </Link>
+        )}
+        <p className="text-[15px] text-muted" data-testid="paid-this-month">
+          {t.dashboard.paidThisMonthLine(fmtMoney(paidThisMonth))}
+        </p>
+      </section>
+
+      <div className="grid grid-cols-2 gap-3">
+        <Tile href="/invoices/new" label={t.dashboard.newInvoice} Icon={Plus} primary />
+        <Tile href="/projects" label={t.dashboard.addCost} Icon={ReceiptText} />
+        <Tile href="/customers" label={t.common.nav.customers} Icon={Users} />
+        <Tile href="/projects" label={t.common.nav.projects} Icon={HardHat} />
+      </div>
+
       <section>
-        <div className="mb-2 flex items-center justify-between">
-          <h2 className="font-medium">{t.dashboard.recentInvoices}</h2>
-          <Link href="/invoices" className="text-sm text-accent">
-            {t.dashboard.all}
-          </Link>
-        </div>
-        {invoices.length === 0 ? (
-          <p className="card text-sm text-muted">{t.dashboard.noInvoices}</p>
+        <h2 className="mb-2 text-lg">{t.dashboard.needsAttention}</h2>
+        {invoices.length === 0 && toBill.length === 0 ? (
+          <p className="card text-[15px] text-muted">{t.dashboard.noInvoices}</p>
+        ) : nothing ? (
+          <p className="card text-[15px] text-muted" data-testid="nothing-needed">
+            {t.dashboard.nothingNeeded}
+          </p>
         ) : (
-          <ul className="divide-y divide-line overflow-hidden rounded-lg border border-line bg-card">
-            {invoices.slice(0, 8).map((i) => (
-              <li key={i.id}>
-                <Link href={`/invoices/${i.id}`} className="flex items-center justify-between px-4 py-3">
-                  <div className="min-w-0">
-                    <p className="truncate font-medium">{i.customer.display_name}</p>
-                    <p className="text-xs text-muted">
-                      #{i.invoice_number} · {t.dashboard.due(fmtDate(i.due_date, locale))}
-                    </p>
-                  </div>
-                  <div className="ml-3 flex flex-col items-end gap-1">
-                    <span className="font-semibold">{fmtMoney(i.total)}</span>
-                    <StatusPill status={i.status} dueDate={i.due_date} bank={i.bank_payment_status} viewed={i.first_viewed_at} />
-                  </div>
-                </Link>
-              </li>
+          <ul className="divide-y divide-line overflow-hidden rounded-2xl bg-card" data-testid="attention-list">
+            {failed.map((i) => (
+              <Row
+                key={i.id}
+                href={`/invoices/${i.id}`}
+                title={t.dashboard.transferFailed(i.customer.display_name)}
+                sub={t.dashboard.invoiceLine(i.invoice_number, fmtMoney(i.total - i.amount_paid))}
+                warn
+              />
             ))}
+            {late.map((i) => (
+              <Row
+                key={i.id}
+                href={`/invoices/${i.id}`}
+                title={t.dashboard.daysLate(i.customer.display_name, daysBetween(i.due_date, today))}
+                sub={t.dashboard.invoiceLine(i.invoice_number, fmtMoney(i.total - i.amount_paid))}
+                warn
+              />
+            ))}
+            {toBill.length > 0 && (
+              <Row
+                href={toBill.length === 1 ? `/projects/${toBill[0].id}` : "/projects"}
+                title={t.dashboard.readyToBill(fmtMoney(toBillCost))}
+                sub={`${toBill.length === 1 ? toBill[0].name : t.dashboard.projectCount(toBill.length)} · ${t.dashboard.tapToBill}`}
+                testId="unbilled-card"
+              />
+            )}
           </ul>
         )}
       </section>
+
     </div>
   );
 }
 
-function Stat({ label, value, tone }: { label: string; value: string; tone?: "warn" | "ok" }) {
+function Tile({ href, label, Icon, primary }: { href: string; label: string; Icon: typeof Plus; primary?: boolean }) {
   return (
-    <div className="card px-3 py-3">
-      <p className="text-[11px] uppercase tracking-wide text-muted">{label}</p>
-      <p className={`mt-1 text-base font-bold ${tone === "warn" ? "text-warn" : tone === "ok" ? "text-ok" : ""}`}>{value}</p>
-    </div>
+    <Link
+      href={href}
+      className={`font-display flex h-28 flex-col items-start justify-between rounded-2xl p-3.5 text-lg transition-colors ${
+        primary ? "bg-accent text-accent-ink hover:bg-[var(--accent-press)]" : "bg-card text-navy hover:bg-white/70"
+      }`}
+    >
+      <Icon aria-hidden size={30} strokeWidth={2.2} className={primary ? "" : "text-accent"} />
+      <span className={primary ? "text-accent-ink" : ""}>{label}</span>
+    </Link>
+  );
+}
+
+function Row({ href, title, sub, warn, testId }: { href: string; title: string; sub: string; warn?: boolean; testId?: string }) {
+  return (
+    <li>
+      <Link href={href} className="flex items-center justify-between gap-2 px-4 py-3" data-testid={testId}>
+        <span className="min-w-0">
+          <span className={`block font-semibold ${warn ? "text-warn" : ""}`}>{title}</span>
+          <span className="block text-[15px] text-muted">{sub}</span>
+        </span>
+        <ChevronRight aria-hidden size={22} className="shrink-0 text-muted" />
+      </Link>
+    </li>
   );
 }

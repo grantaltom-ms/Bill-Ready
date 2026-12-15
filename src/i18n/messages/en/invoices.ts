@@ -5,6 +5,14 @@ export const invoices = {
     newInvoice: "New invoice",
     empty: "No invoices yet.",
     meta: (num: string | number, issued: string, due: string) => `#${num} · ${issued} · due ${due}`,
+    groups: {
+      attention: "Needs attention",
+      waiting: "Waiting to be paid",
+      paid: "Paid",
+      notSent: "Not sent yet",
+      voided: "Voided",
+    },
+    groupCount: (label: string, n: number) => `${label} · ${n}`,
   },
   detail: {
     heading: (num: string | number) => `Invoice #${num}`,

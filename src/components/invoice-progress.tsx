@@ -1,3 +1,4 @@
+import { Check, X } from "lucide-react";
 import { fmtDate, fmtMoney } from "@/lib/money";
 import type { Locale } from "@/i18n/config";
 import type { Messages } from "@/i18n/messages";
@@ -58,22 +59,29 @@ export function InvoiceProgress({
   return (
     <section className="card space-y-4" data-testid="invoice-progress">
       <div>
-        <h2 className="mb-2 font-medium">{m.tracker.heading}</h2>
-        <ol className="grid grid-cols-4 gap-1 text-center text-xs">
+        <h2 className="mb-3 text-lg">{m.tracker.heading}</h2>
+        <ol className="grid grid-cols-4 gap-1 text-center text-sm">
           {steps.map((s) => (
-            <li key={s.key} data-testid={`step-${s.key}`} data-done={s.at ? "true" : "false"}>
+            <li key={s.key} data-testid={`step-${s.key}`} data-done={s.at ? "true" : "false"} className="flex flex-col items-center gap-1">
               <span
-                className={`mx-auto mb-1 block h-2 rounded-full ${
-                  s.at ? (s.tone === "bad" ? "bg-brick" : "bg-evergreen") : "bg-line"
+                aria-hidden
+                className={`flex h-8 w-8 items-center justify-center rounded-full ${
+                  s.at
+                    ? s.tone === "bad"
+                      ? "bg-brick text-white"
+                      : "bg-evergreen text-white"
+                    : "border-2 border-dashed border-line-strong"
                 }`}
-              />
-              <span className={`block font-medium ${s.tone === "bad" ? "text-brick" : ""}`}>{s.label}</span>
+              >
+                {s.at && (s.tone === "bad" ? <X size={18} strokeWidth={3} /> : <Check size={18} strokeWidth={3} />)}
+              </span>
+              <span className={`block font-semibold ${s.tone === "bad" ? "text-brick" : ""}`}>{s.label}</span>
               <span className="block text-muted">{day(s.at) ?? m.tracker.notYet}</span>
             </li>
           ))}
         </ol>
         {invoice.status !== "draft" && !invoice.first_viewed_at && (
-          <p className="mt-2 text-xs text-muted">{m.tracker.openedHint}</p>
+          <p className="mt-2 text-sm text-muted">{m.tracker.openedHint}</p>
         )}
       </div>
       <div>

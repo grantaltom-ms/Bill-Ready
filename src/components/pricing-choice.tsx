@@ -25,7 +25,7 @@ export function PricingChoice({ value, onChange }: { value: Pricing; onChange: (
             aria-pressed={value === v}
             onClick={() => onChange(v)}
             className={`min-w-0 rounded border px-2 py-2 text-center text-sm ${
-              value === v ? "border-evergreen bg-accent-soft font-semibold text-evergreen" : "border-line text-muted"
+              value === v ? "border-accent bg-accent-soft font-semibold text-brick" : "border-line text-muted"
             }`}
           >
             {label}

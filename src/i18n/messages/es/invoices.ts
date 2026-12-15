@@ -6,6 +6,14 @@ export const invoices: typeof en = {
     newInvoice: "Nueva factura",
     empty: "Todavía no hay facturas.",
     meta: (num, issued, due) => `#${num} · ${issued} · vence el ${due}`,
+    groups: {
+      attention: "Necesitan atención",
+      waiting: "Esperando el pago",
+      paid: "Pagadas",
+      notSent: "Sin enviar",
+      voided: "Anuladas",
+    },
+    groupCount: (label, n) => `${label} · ${n}`,
   },
   detail: {
     heading: (num) => `Factura #${num}`,

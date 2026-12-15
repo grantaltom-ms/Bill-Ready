@@ -195,8 +195,8 @@ test("contractor signs in, invoices a customer, gets paid, exports to QuickBooks
   await expect(page.getByTestId("bank-status")).toHaveCount(0);
   await expect(page.getByText("Paid online by bank transfer")).toBeVisible();
   await page.goto("/dashboard");
-  await expect(page.getByText("Paid this month").locator("..")).toContainText("$324.49");
-  await expect(page.getByText("Outstanding").locator("..")).toContainText("$0.00");
+  await expect(page.getByTestId("paid-this-month")).toContainText("$324.49");
+  await expect(page.getByTestId("outstanding")).toHaveText("$0.00");
 
   // --- QuickBooks exports
   const inv = await page.request.get("/api/export?type=invoices");
