@@ -145,13 +145,12 @@ describe("daily reminder job, run day after day", () => {
 
   it("tries again the next day when an email fails to send", async () => {
     await seed();
-    const original = globalThis.__billreadySentEmails;
     // Make the next delivery throw, as a mail outage would.
     globalThis.__billreadySentEmails = {
       push() {
         throw new Error("mail down");
       },
-    } as unknown as typeof original;
+    } as unknown as typeof globalThis.__billreadySentEmails;
     const run = await runReminders(memoryStore, "2026-11-13");
     expect(run.failed).toHaveLength(1);
     globalThis.__billreadySentEmails = [];
