@@ -4,6 +4,7 @@ import { isAccountOnboarded } from "@/lib/stripe";
 import { signOut } from "@/app/actions";
 import { ConnectStripe } from "@/components/connect-stripe";
 import { SettingsForm } from "@/components/settings-form";
+import { ReminderSettings } from "@/components/reminder-settings";
 import { LanguageChoice } from "@/components/language-choice";
 import { saveLanguageAction } from "@/app/language-actions";
 import { getT } from "@/i18n/server";
@@ -49,6 +50,11 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
       <section className="card">
         <h2 className="mb-3 font-medium">{t.settings.businessDetails}</h2>
         <SettingsForm contractor={contractor} />
+      </section>
+
+      <section className="card space-y-3" id="reminders">
+        <h2 className="font-medium">{t.activity.settings.heading}</h2>
+        <ReminderSettings contractor={contractor} />
       </section>
 
       <section className="card space-y-3">

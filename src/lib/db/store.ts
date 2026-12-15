@@ -11,6 +11,9 @@ import type {
   Invoice,
   InvoiceWithDetails,
   InvoiceTaxLocation,
+  InvoiceEvent,
+  NewInvoiceEvent,
+  ReminderCandidate,
   NewCustomer,
   NewInvoice,
   NewPayment,
@@ -28,7 +31,7 @@ export interface Store {
   currentUser(): Promise<SessionUser | null>;
   contractorForUser(userId: string): Promise<Contractor | null>;
   createContractor(userId: string, input: { business_name: string; email?: string | null; phone?: string | null; address?: string | null; locale?: Locale }): Promise<Contractor>;
-  updateContractor(id: string, patch: Partial<Pick<Contractor, "business_name" | "email" | "phone" | "address" | "default_tax_rate" | "stripe_account_id" | "stripe_onboarded" | "locale">>): Promise<Contractor>;
+  updateContractor(id: string, patch: Partial<Pick<Contractor, "business_name" | "email" | "phone" | "address" | "default_tax_rate" | "stripe_account_id" | "stripe_onboarded" | "locale" | "reminders_enabled" | "reminder_days" | "alert_emails">>): Promise<Contractor>;
 
   // --- customers
   listCustomers(contractorId: string): Promise<Customer[]>;
@@ -47,6 +50,11 @@ export interface Store {
   setInvoiceTaxLocation(contractorId: string, id: string, input: InvoiceTaxLocation): Promise<InvoiceWithDetails>;
   /** The contractor typed a different rate on the invoice form: keep the city, mark the rate as theirs. */
   markTaxRateManual(contractorId: string, id: string): Promise<void>;
+  /** Leave one invoice out of automatic reminders, or put it back in. */
+  setRemindersPaused(contractorId: string, id: string, paused: boolean): Promise<void>;
+  /** What happened to an invoice, newest first. */
+  listInvoiceEvents(contractorId: string, invoiceId: string): Promise<InvoiceEvent[]>;
+  addInvoiceEvent(contractorId: string, invoiceId: string, input: NewInvoiceEvent): Promise<InvoiceEvent>;
 
   // --- projects and their costs
   listProjects(contractorId: string): Promise<ProjectSummary[]>;
@@ -75,5 +83,17 @@ export interface Store {
   /** Where the customer's online bank transfer stands (null = none in flight). */
   setBankPaymentAdmin(id: string, patch: { status: BankPaymentStatus | null; amount?: number | null; note?: string | null }): Promise<void>;
   setInvoiceStatusAdmin(id: string, status: Invoice["status"], extra?: Partial<Pick<Invoice, "sent_at" | "stripe_checkout_session_id" | "stripe_payment_url">>): Promise<void>;
+  /** Add an activity row from a server path (webhook, pay page, reminder job). */
+  addInvoiceEventAdmin(invoiceId: string, input: NewInvoiceEvent): Promise<InvoiceEvent | null>;
+  /** The customer opened the pay page. Returns true the first time only. */
+  markViewedAdmin(invoiceId: string): Promise<boolean>;
+  /** Sent invoices of businesses with reminders on, with the reminder steps already sent. */
+  listReminderCandidatesAdmin(): Promise<ReminderCandidate[]>;
+  /**
+   * Claim one reminder step for an invoice before sending it. false = already claimed (sent),
+   * so it is never sent twice. releaseReminderAdmin undoes a claim whose email failed.
+   */
+  claimReminderAdmin(invoiceId: string, step: number): Promise<boolean>;
+  releaseReminderAdmin(invoiceId: string, step: number): Promise<void>;
   updateContractorAdmin(id: string, patch: Partial<Pick<Contractor, "stripe_account_id" | "stripe_onboarded">>): Promise<void>;
 }

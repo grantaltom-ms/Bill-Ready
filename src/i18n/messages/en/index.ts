@@ -1,3 +1,4 @@
+import { activity } from "./activity";
 import { auth } from "./auth";
 import { common } from "./common";
 import { customers } from "./customers";
@@ -13,6 +14,6 @@ import { setup } from "./setup";
  * have exactly the same keys (TypeScript checks this). Wording that depends on a number or a
  * name is a small function, so each language can say it its own way (plurals, word order).
  */
-export const en = { common, auth, setup, customers, projects, invoices, dashboard, settings, errors };
+export const en = { common, auth, setup, customers, projects, invoices, dashboard, settings, errors, activity };
 
 export type Messages = typeof en;

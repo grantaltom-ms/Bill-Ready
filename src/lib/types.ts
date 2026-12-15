@@ -26,6 +26,12 @@ export interface Contractor {
   next_invoice_number: number;
   /** The language the contractor picked for the app. */
   locale: Locale;
+  /** Automatic payment reminders to customers. Off until the contractor turns them on. */
+  reminders_enabled: boolean;
+  /** When reminders go out, in days from the due date (-3 = 3 days before, 7 = a week late). */
+  reminder_days: number[];
+  /** Email the contractor when a customer opens an invoice, starts paying, pays, or a payment bounces. */
+  alert_emails: boolean;
   created_at: string;
 }
 
@@ -84,6 +90,11 @@ export interface Invoice {
   bank_payment_updated_at: string | null;
   /** Short reason shown when a transfer failed. */
   bank_payment_note: string | null;
+  /** The contractor left this invoice out of automatic reminders. */
+  reminders_paused: boolean;
+  /** When the customer first / last opened the invoice's pay page. */
+  first_viewed_at: string | null;
+  last_viewed_at: string | null;
   public_token: string;
   stripe_checkout_session_id: string | null;
   stripe_payment_url: string | null;
@@ -154,6 +165,42 @@ export interface NewPayment {
   stripe_payment_intent_id?: string | null;
   received_at?: string;
   note?: string | null;
+}
+
+/** One thing that happened to an invoice, shown as a timeline on the invoice page. */
+export type InvoiceEventKind =
+  | "sent"
+  | "viewed"
+  | "reminder"
+  | "payment_started"
+  | "payment_received"
+  | "payment_failed";
+
+export interface InvoiceEvent {
+  id: string;
+  contractor_id: string;
+  invoice_id: string;
+  kind: InvoiceEventKind;
+  /** Reminders only: days from the due date this reminder was for. */
+  step: number | null;
+  amount: number | null;
+  detail: string | null;
+  created_at: string;
+}
+
+export interface NewInvoiceEvent {
+  kind: InvoiceEventKind;
+  step?: number | null;
+  amount?: number | null;
+  detail?: string | null;
+}
+
+/** An invoice the daily reminder job looks at, with what it needs to decide. */
+export interface ReminderCandidate {
+  invoice: Invoice & { customer: Customer };
+  contractor: Contractor;
+  /** Steps (days from due) already reminded for this invoice. */
+  sentSteps: number[];
 }
 
 export interface SessionUser {

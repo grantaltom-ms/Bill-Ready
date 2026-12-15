@@ -159,7 +159,7 @@ test("contractor signs in, invoices a customer, gets paid, exports to QuickBooks
   await expect(page.getByRole("status").filter({ hasText: "Sent to" })).toContainText("Sent to ap@rentmilestone.com");
   await expect(page.locator(".pill")).toHaveText("sent");
   const { emails } = await (await page.request.get("/api/test/reset")).json();
-  expect(emails).toEqual([{ to: "ap@rentmilestone.com", subject: `Invoice #1001 from ${BUSINESS} — $324.49` }]);
+  expect(emails).toEqual([{ to: "ap@rentmilestone.com", subject: `Invoice #1001 from ${BUSINESS} — $324.49`, kind: "invoice" }]);
 
   // --- PDF renders
   const pdf = await page.request.get(`/api/invoices/${invoiceId}/pdf`);
@@ -275,7 +275,8 @@ test("repeated use: five more invoices, partial check payment, edit, void, numbe
   expect(r1.handled).toBe(true);
   expect(r2.note).toBe("duplicate event");
   await page.goto(`/invoices/${ids[0]}`);
-  await expect(page.getByText("$40.00")).toHaveCount(2); // one check for $40 + one online $40, not three
+  // one check for $40 + one online $40, not three (the activity list repeats them, so look at payments)
+  await expect(page.getByTestId("payments").getByText("$40.00")).toHaveCount(2);
 });
 
 test("bank transfers across several invoices: pending, failed then retried, cleared", async ({ page }) => {

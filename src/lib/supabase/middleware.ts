@@ -34,7 +34,9 @@ export async function updateSession(request: NextRequest) {
     path.startsWith("/login") ||
     path.startsWith("/auth") ||
     path.startsWith("/pay") ||
-    path.startsWith("/api/stripe/webhook");
+    path.startsWith("/api/stripe/webhook") ||
+    // The daily reminder job checks its own secret (CRON_SECRET).
+    path.startsWith("/api/cron/");
 
   if (!user && !isPublic) {
     const url = request.nextUrl.clone();

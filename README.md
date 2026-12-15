@@ -17,6 +17,8 @@ Phone-first invoicing for property-maintenance contractors: build the invoice fr
 - Voice invoicing: tap "Speak the invoice", describe the job, and get a draft to review before saving (Whisper for speech, Claude for line items)
 - QBO CSV exports: customers, invoices (one row per line), payments
 - Projects and job costs: one project per job, tied to a customer. Log what you paid (date, vendor, amount, optional receipt photo) and choose per cost: bill at cost, bill with a markup %, or don't bill; plus taxable or not. Tick costs and "Bill selected costs" turns them into editable invoice lines (markup folded into the line price). A cost sits on one live invoice at a time: removing its line or voiding the invoice frees it to bill again.
+- Invoice status: each invoice shows where it stands (sent → opened → payment started → money arrived, or bounced) with an activity list. "Opened" counts when the customer opens the pay link (not the contractor's own look, not mail link scanners). The contractor gets an alert email, in their language, when a customer opens an invoice, starts a payment, pays, or a payment bounces (Settings, on by default)
+- Automatic payment reminders (off until the contractor turns them on in Settings): polite emails to the customer on a schedule they pick (3 days before, on the due date, 3/7/14/30 days late). A daily job (`/api/cron/reminders`, Vercel Cron at 17:00 UTC) sends at most one per invoice per day, only the latest step that has come due, never the same step twice, and stops once the invoice is paid, voided, a bank transfer is on its way, or the contractor leaves that invoice out. Text-message reminders are not built yet (they need a texting service)
 
 ## Local setup
 
@@ -39,6 +41,7 @@ npm run dev                  # http://localhost:3000
 | `OPENAI_API_KEY` | platform.openai.com → API keys (voice: speech to text) |
 | `ANTHROPIC_API_KEY` | console.anthropic.com → API keys (voice: draft line items) |
 | `RESEND_API_KEY`, `EMAIL_FROM` | resend.com; `EMAIL_FROM` must be on a verified domain |
+| `CRON_SECRET` | any long random string; Vercel Cron sends it to the daily reminder job, which refuses calls without it |
 | `NEXT_PUBLIC_APP_URL` | `http://localhost:3000` locally, `https://your-domain` in prod |
 
 ### Supabase
@@ -81,4 +84,4 @@ Import the repo, set the env vars above (production Stripe keys only when you're
 1. Bulk import of old invoices/PDFs to seed the customer list
 2. Stripe Billing for a paid tier
 3. QBO API sync (OAuth) instead of CSV
-4. Crew accounts, estimates → invoices, reminders for overdue
+4. Crew accounts, estimates → invoices, text-message reminders

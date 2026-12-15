@@ -11,6 +11,7 @@ import type {
   Invoice,
   InvoiceLine,
   InvoiceWithDetails,
+  InvoiceEvent,
   NewInvoice,
   Payment,
 } from "@/lib/types";
@@ -31,6 +32,9 @@ function invoiceRow(r: Record<string, unknown>): Invoice {
   out.bank_payment_status = r.bank_payment_status ?? null;
   out.bank_payment_updated_at = r.bank_payment_updated_at ?? null;
   out.bank_payment_note = r.bank_payment_note ?? null;
+  out.reminders_paused = Boolean(r.reminders_paused);
+  out.first_viewed_at = r.first_viewed_at ?? null;
+  out.last_viewed_at = r.last_viewed_at ?? null;
   return out as unknown as Invoice;
 }
 function lineRow(r: Record<string, unknown>): InvoiceLine {
@@ -68,7 +72,17 @@ async function dropReceiptIfUnused(sb: Awaited<ReturnType<typeof supabaseServer>
 }
 
 function contractorRow(r: Record<string, unknown>): Contractor {
-  return { ...r, default_tax_rate: num(r.default_tax_rate), locale: toLocale(r.locale) } as Contractor;
+  return {
+    ...r,
+    default_tax_rate: num(r.default_tax_rate),
+    locale: toLocale(r.locale),
+    reminders_enabled: Boolean(r.reminders_enabled),
+    reminder_days: Array.isArray(r.reminder_days) ? (r.reminder_days as unknown[]).map(Number) : [0, 3, 7, 14],
+    alert_emails: r.alert_emails === undefined || r.alert_emails === null ? true : Boolean(r.alert_emails),
+  } as Contractor;
+}
+function eventRow(r: Record<string, unknown>): InvoiceEvent {
+  return { ...r, amount: r.amount === null || r.amount === undefined ? null : Number(r.amount) } as InvoiceEvent;
 }
 
 function fail(msg: string, err: { message: string } | null): never {
@@ -310,6 +324,40 @@ export const supabaseStore: Store = {
       .eq("id", id)
       .not("work_city", "is", null);
     if (error) fail("Could not update the tax rate", error);
+  },
+
+  async setRemindersPaused(contractorId, id, paused) {
+    const sb = await supabaseServer();
+    const { error } = await sb
+      .from("br_invoices")
+      .update({ reminders_paused: paused })
+      .eq("id", id)
+      .eq("contractor_id", contractorId);
+    if (error) fail("Could not update reminders", error);
+  },
+
+  async listInvoiceEvents(contractorId, invoiceId) {
+    const sb = await supabaseServer();
+    const { data, error } = await sb
+      .from("br_invoice_events")
+      .select("*")
+      .eq("contractor_id", contractorId)
+      .eq("invoice_id", invoiceId)
+      .order("created_at", { ascending: false })
+      .limit(100);
+    if (error) fail("Could not load invoice activity", error);
+    return (data ?? []).map(eventRow);
+  },
+
+  async addInvoiceEvent(contractorId, invoiceId, input) {
+    const sb = await supabaseServer();
+    const { data, error } = await sb
+      .from("br_invoice_events")
+      .insert({ contractor_id: contractorId, invoice_id: invoiceId, ...input })
+      .select("*")
+      .single();
+    if (error) fail("Could not save invoice activity", error);
+    return eventRow(data);
   },
 
   async setInvoiceStatus(contractorId, id, status, extra) {
@@ -580,5 +628,82 @@ export const supabaseStore: Store = {
   async updateContractorAdmin(id, patch) {
     const sb = supabaseAdmin();
     await sb.from("br_contractors").update(patch).eq("id", id);
+  },
+
+  async addInvoiceEventAdmin(invoiceId, input) {
+    const sb = supabaseAdmin();
+    const { data: inv } = await sb.from("br_invoices").select("contractor_id").eq("id", invoiceId).maybeSingle();
+    if (!inv) return null;
+    const { data, error } = await sb
+      .from("br_invoice_events")
+      .insert({ contractor_id: inv.contractor_id, invoice_id: invoiceId, ...input })
+      .select("*")
+      .single();
+    if (error) fail("Could not save invoice activity", error);
+    return eventRow(data);
+  },
+
+  async markViewedAdmin(invoiceId) {
+    const sb = supabaseAdmin();
+    const at = new Date().toISOString();
+    // Only one request can fill first_viewed_at, so only one gets "first time" back.
+    const { data } = await sb
+      .from("br_invoices")
+      .update({ first_viewed_at: at, last_viewed_at: at })
+      .eq("id", invoiceId)
+      .is("first_viewed_at", null)
+      .select("id");
+    if (data && data.length > 0) return true;
+    await sb.from("br_invoices").update({ last_viewed_at: at }).eq("id", invoiceId);
+    return false;
+  },
+
+  async listReminderCandidatesAdmin() {
+    const sb = supabaseAdmin();
+    const { data: contractors, error: cErr } = await sb.from("br_contractors").select("*").eq("reminders_enabled", true);
+    if (cErr) fail("Could not load businesses", cErr);
+    if (!contractors?.length) return [];
+    const byId = new Map(contractors.map((c) => [c.id as string, contractorRow(c)]));
+    const { data: invoices, error: iErr } = await sb
+      .from("br_invoices")
+      .select("*, customer:br_customers(*)")
+      .eq("status", "sent")
+      .eq("reminders_paused", false)
+      .in("contractor_id", [...byId.keys()]);
+    if (iErr) fail("Could not load invoices", iErr);
+    if (!invoices?.length) return [];
+    const { data: events, error: eErr } = await sb
+      .from("br_invoice_events")
+      .select("invoice_id, step")
+      .eq("kind", "reminder")
+      .in("invoice_id", invoices.map((i) => i.id as string));
+    if (eErr) fail("Could not load reminders", eErr);
+    return invoices.map((r) => {
+      const { customer, ...rest } = r as Record<string, unknown> & { customer: Customer };
+      return {
+        invoice: { ...invoiceRow(rest), customer },
+        contractor: byId.get(rest.contractor_id as string)!,
+        sentSteps: (events ?? [])
+          .filter((e) => e.invoice_id === rest.id && e.step !== null)
+          .map((e) => Number(e.step)),
+      };
+    });
+  },
+
+  async claimReminderAdmin(invoiceId, step) {
+    const sb = supabaseAdmin();
+    const { data: inv } = await sb.from("br_invoices").select("contractor_id").eq("id", invoiceId).maybeSingle();
+    if (!inv) return false;
+    const { error } = await sb
+      .from("br_invoice_events")
+      .insert({ contractor_id: inv.contractor_id, invoice_id: invoiceId, kind: "reminder", step });
+    if (error && error.code === "23505") return false; // this reminder already went out
+    if (error) fail("Could not record reminder", error);
+    return true;
+  },
+
+  async releaseReminderAdmin(invoiceId, step) {
+    const sb = supabaseAdmin();
+    await sb.from("br_invoice_events").delete().eq("invoice_id", invoiceId).eq("kind", "reminder").eq("step", step);
   },
 };

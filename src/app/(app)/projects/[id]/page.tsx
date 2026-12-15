@@ -92,7 +92,7 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
                   </span>
                   <span className="flex items-center gap-2">
                     <span className="font-semibold">{fmtMoney(i.total)}</span>
-                    <StatusPill status={i.status} dueDate={i.due_date} />
+                    <StatusPill status={i.status} dueDate={i.due_date} bank={i.bank_payment_status} viewed={i.first_viewed_at} />
                   </span>
                 </Link>
               </li>

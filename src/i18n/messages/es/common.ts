@@ -26,6 +26,7 @@ export const common: typeof en = {
     paid: "pagada",
     overdue: "vencida",
     void: "anulada",
+    opened: "abierta",
     transferPending: "transferencia pendiente",
     transferFailed: "transferencia fallida",
   },
