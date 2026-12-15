@@ -21,6 +21,13 @@ describe("matchCustomer", () => {
   it("refuses to guess when a loose match is ambiguous", () => {
     expect(matchCustomer("Lakeview", customers)).toBeNull();
   });
+  it("matches Spanish names whether or not the transcript kept the accents", () => {
+    const spanish = [...customers, { id: "c4", display_name: "José Peña", company: "Construcciones Núñez" }];
+    expect(matchCustomer("Jose Pena", spanish)?.id).toBe("c4");
+    expect(matchCustomer("josé peña", spanish)?.id).toBe("c4");
+    expect(matchCustomer("Construcciones Nunez", spanish)?.id).toBe("c4");
+    expect(matchCustomer("Peña", spanish)?.id).toBe("c4");
+  });
   it("returns nothing for an unknown or empty name", () => {
     expect(matchCustomer("Nobody Here", customers)).toBeNull();
     expect(matchCustomer("   ", customers)).toBeNull();
