@@ -10,8 +10,8 @@ import { MESSAGES } from "../../src/i18n/messages";
  *
  * Spanish contractor: speak an invoice, get Spanish lines and the right customer (whose name has
  * accents the transcript leaves out), again and again, then on a second invoice. Then the same
- * account with an English browser cookie still gets Spanish. An English contractor on the same
- * server keeps getting English.
+ * account with an English browser cookie still gets Spanish. Then, after a reset, an account set
+ * up in English keeps getting English.
  */
 
 test.describe.configure({ mode: "serial" });
@@ -152,7 +152,9 @@ test("the language saved on the account wins over an English browser", async ({ 
   await context.close();
 });
 
-test("an English contractor on the same server keeps getting English", async ({ browser }) => {
+test("an English contractor gets English voice notes, again and again", async ({ browser, request }) => {
+  // Test mode has one signed-in user, so start over with a fresh account set up in English.
+  await request.post("/api/test/reset");
   const { context, page } = await signIn(browser, "pat@patshandyman.example", { business: "Pat's Handyman", spanish: false });
   const customerId = await addCustomer(page, E, "Voice Test Customer", "voice@example.com");
 
