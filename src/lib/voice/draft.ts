@@ -36,7 +36,15 @@ const rawSchema = z.object({
     .default([]),
 });
 
-const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9 ]+/g, " ").replace(/\s+/g, " ").trim();
+/** Lowercase, accents dropped (José → jose, Peña → pena), punctuation to spaces. Speech-to-text often drops accents. */
+const norm = (s: string) =>
+  s
+    .normalize("NFD")
+    .replace(/\p{M}+/gu, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9 ]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
 
 /** Find the customer the contractor meant: exact name first, then a single loose match. */
 export function matchCustomer<T extends CustomerLike>(heard: string, customers: T[]): T | null {
