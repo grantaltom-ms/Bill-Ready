@@ -219,7 +219,8 @@ test("Spanish follows the account to a new phone, and English comes back from Se
   const lang = page.getByTestId("settings-language");
   await expect(lang.getByRole("button", { name: "Español" })).toHaveAttribute("aria-pressed", "true");
   // Wait for the page to be interactive before tapping.
-  await expect(page.getByRole("button", { name: S.common.save, exact: true })).toHaveAttribute("data-hydrated", "true");
+  // (Business details and reminder settings each have a Save; the first is enough to know.)
+  await expect(page.getByRole("button", { name: S.common.save, exact: true }).first()).toHaveAttribute("data-hydrated", "true");
   await lang.getByRole("button", { name: "English" }).click();
   await expect(page.getByRole("heading", { name: E.settings.title })).toBeVisible();
   await expect(page.locator("html")).toHaveAttribute("lang", "en");

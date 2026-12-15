@@ -145,7 +145,7 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
       </section>
 
       {invoice.payments.length > 0 && (
-        <section className="card">
+        <section className="card" data-testid="payments">
           <h2 className="mb-2 font-medium">{m.payments}</h2>
           <ul className="divide-y divide-line text-sm">
             {invoice.payments.map((p) => (

@@ -275,7 +275,8 @@ test("repeated use: five more invoices, partial check payment, edit, void, numbe
   expect(r1.handled).toBe(true);
   expect(r2.note).toBe("duplicate event");
   await page.goto(`/invoices/${ids[0]}`);
-  await expect(page.getByText("$40.00")).toHaveCount(2); // one check for $40 + one online $40, not three
+  // one check for $40 + one online $40, not three (the activity list repeats them, so look at payments)
+  await expect(page.getByTestId("payments").getByText("$40.00")).toHaveCount(2);
 });
 
 test("bank transfers across several invoices: pending, failed then retried, cleared", async ({ page }) => {
