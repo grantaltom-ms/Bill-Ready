@@ -24,6 +24,9 @@ test.beforeEach(async ({ request }) => {
   await request.post("/api/test/phone", { data: { advance: 3601 } });
 });
 
+/** Our error message (Next.js keeps its own empty role="alert" route announcer on every page). */
+const alertOn = (page: Page) => page.locator('p[role="alert"]');
+
 async function submit(page: Page, name: string) {
   const btn = page.getByRole("button", { name, exact: true });
   await expect(btn).toHaveAttribute("data-hydrated", "true");
@@ -87,7 +90,7 @@ test("a contractor who signs in by email adds their mobile number in Settings", 
   const code = await latestCode(request, MINE);
   await section.getByLabel(E.auth.phone.codeLabel, { exact: true }).fill(wrongCode(code));
   await submit(page, E.auth.methods.confirm);
-  await expect(section.getByRole("alert")).toHaveText(E.auth.phone.errors.bad_code);
+  await expect(section.locator('p[role="alert"]')).toHaveText(E.auth.phone.errors.bad_code);
   await section.getByLabel(E.auth.phone.codeLabel, { exact: true }).fill(code);
   await submit(page, E.auth.methods.confirm);
   await expect(section.getByRole("status")).toHaveText(E.auth.methods.phoneSaved);
@@ -114,7 +117,7 @@ test("the sign-in page asks for a phone number first and keeps the email link as
   // Something that isn't a phone number gets a plain explanation, and no text goes out.
   await page.getByLabel(E.auth.phone.label, { exact: true }).fill("dana@pugetpaint.com");
   await submit(page, E.auth.phone.sendCode);
-  await expect(page.getByRole("alert")).toHaveText(E.auth.phone.errors.invalid_phone);
+  await expect(alertOn(page)).toHaveText(E.auth.phone.errors.invalid_phone);
 });
 
 test("signs in with a texted code, several times in a row", async ({ page, request }) => {
@@ -142,7 +145,7 @@ test("a used code, a mistyped code and an old code don't work; a new code does",
   const first = await latestCode(request, MINE);
 
   await enterCode(page, wrongCode(first));
-  await expect(page.getByRole("alert")).toHaveText(E.auth.phone.errors.bad_code);
+  await expect(alertOn(page)).toHaveText(E.auth.phone.errors.bad_code);
   await expect(page).toHaveURL(/\/login/);
 
   // A minute later the button turns on; the new code replaces the old one.
@@ -153,7 +156,7 @@ test("a used code, a mistyped code and an old code don't work; a new code does",
   const second = await latestCode(request, MINE);
   if (second !== first) {
     await enterCode(page, first);
-    await expect(page.getByRole("alert")).toHaveText(E.auth.phone.errors.bad_code);
+    await expect(alertOn(page)).toHaveText(E.auth.phone.errors.bad_code);
   }
   await enterCode(page, second);
   await expect(page).toHaveURL(/\/dashboard/);
@@ -164,7 +167,7 @@ test("a used code, a mistyped code and an old code don't work; a new code does",
   const third = await latestCode(request, MINE);
   if (third !== second) {
     await enterCode(page, second);
-    await expect(page.getByRole("alert")).toHaveText(E.auth.phone.errors.bad_code);
+    await expect(alertOn(page)).toHaveText(E.auth.phone.errors.bad_code);
   }
 
   // Starting over within the minute sends no second text; it goes back to the code already sent.
@@ -172,7 +175,7 @@ test("a used code, a mistyped code and an old code don't work; a new code does",
   await submit(page, E.auth.phone.otherNumber);
   await page.getByLabel(E.auth.phone.label, { exact: true }).fill(TYPED);
   await submit(page, E.auth.phone.sendCode);
-  await expect(page.getByRole("alert")).toContainText("Wait");
+  await expect(alertOn(page)).toContainText("Wait");
   await expect(page.getByLabel(E.auth.phone.codeLabel, { exact: true })).toBeVisible();
   expect(await textCount(request, MINE)).toBe(before);
   await enterCode(page, third);
@@ -185,7 +188,7 @@ test("a code stops working after 10 minutes", async ({ page, request }) => {
   const code = await latestCode(request, MINE);
   await advance(request, 10 * 60 + 1);
   await enterCode(page, code);
-  await expect(page.getByRole("alert")).toHaveText(E.auth.phone.errors.bad_code);
+  await expect(alertOn(page)).toHaveText(E.auth.phone.errors.bad_code);
 });
 
 test("too many wrong codes locks that code", async ({ page, request }) => {
@@ -194,12 +197,12 @@ test("too many wrong codes locks that code", async ({ page, request }) => {
   const code = await latestCode(request, MINE);
   for (let i = 0; i < 4; i++) {
     await enterCode(page, wrongCode(code));
-    await expect(page.getByRole("alert")).toHaveText(E.auth.phone.errors.bad_code);
+    await expect(alertOn(page)).toHaveText(E.auth.phone.errors.bad_code);
   }
   await enterCode(page, wrongCode(code));
-  await expect(page.getByRole("alert")).toHaveText(E.auth.phone.errors.too_many_tries);
+  await expect(alertOn(page)).toHaveText(E.auth.phone.errors.too_many_tries);
   await enterCode(page, code);
-  await expect(page.getByRole("alert")).toHaveText(E.auth.phone.errors.bad_code);
+  await expect(alertOn(page)).toHaveText(E.auth.phone.errors.bad_code);
 });
 
 test("a number no account uses yet doesn't make a second account by accident", async ({ page, request }) => {
@@ -233,7 +236,7 @@ test("the text sign-in screens are in Spanish when Spanish is picked", async ({ 
   await expect(page.getByText(S.auth.phone.codeSentTo("(•••) •••-0177"))).toBeVisible();
   const code = await latestCode(request, MINE);
   await enterCode(page, wrongCode(code), S);
-  await expect(page.getByRole("alert")).toHaveText(S.auth.phone.errors.bad_code);
+  await expect(alertOn(page)).toHaveText(S.auth.phone.errors.bad_code);
   await enterCode(page, code, S);
   await expect(page).toHaveURL(/\/dashboard/);
 });
