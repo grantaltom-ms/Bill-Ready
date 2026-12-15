@@ -10,7 +10,9 @@ import type {
   Invoice,
   InvoiceLine,
   InvoiceWithDetails,
+  InvoiceEvent,
   NewInvoice,
+  NewInvoiceEvent,
   Payment,
   SessionUser,
 } from "@/lib/types";
@@ -35,6 +37,7 @@ interface State {
   projects: Project[];
   expenses: Expense[];
   receipts: Map<string, { bytes: Uint8Array; contentType: string }>;
+  events: InvoiceEvent[];
 }
 
 declare global {
@@ -72,6 +75,7 @@ function state(): State {
       projects: [],
       expenses: [],
       receipts: new Map(),
+      events: [],
     };
   }
   return globalThis.__billreadyMemoryState;
@@ -205,6 +209,9 @@ export const memoryStore: Store = {
       stripe_onboarded: false,
       next_invoice_number: 1001,
       locale: input.locale ?? "en",
+      reminders_enabled: false,
+      reminder_days: [0, 3, 7, 14],
+      alert_emails: true,
       created_at: now(),
     };
     state().contractors.push(c);
@@ -293,6 +300,9 @@ export const memoryStore: Store = {
       bank_payment_amount: null,
       bank_payment_updated_at: null,
       bank_payment_note: null,
+      reminders_paused: false,
+      first_viewed_at: null,
+      last_viewed_at: null,
       public_token: randomBytes(18).toString("hex"),
       stripe_checkout_session_id: null,
       stripe_payment_url: null,
@@ -329,6 +339,22 @@ export const memoryStore: Store = {
   async markTaxRateManual(contractorId, id) {
     const inv = state().invoices.find((i) => i.id === id && i.contractor_id === contractorId);
     if (inv && inv.work_city) inv.tax_rate_source = "manual";
+  },
+  async setRemindersPaused(contractorId, id, paused) {
+    const inv = state().invoices.find((i) => i.id === id && i.contractor_id === contractorId);
+    if (!inv) throw new Error("Invoice not found");
+    inv.reminders_paused = paused;
+    inv.updated_at = now();
+  },
+  async listInvoiceEvents(contractorId, invoiceId) {
+    return state()
+      .events.filter((e) => e.invoice_id === invoiceId && e.contractor_id === contractorId)
+      .sort((a, b) => (a.created_at < b.created_at ? 1 : a.created_at > b.created_at ? -1 : 0));
+  },
+  async addInvoiceEvent(contractorId, invoiceId, input) {
+    const inv = state().invoices.find((i) => i.id === invoiceId && i.contractor_id === contractorId);
+    if (!inv) throw new Error("Invoice not found");
+    return pushEvent(inv, input);
   },
   async setInvoiceStatus(contractorId, id, status, extra) {
     const inv = state().invoices.find((i) => i.id === id && i.contractor_id === contractorId);
@@ -523,4 +549,59 @@ export const memoryStore: Store = {
     const c = state().contractors.find((x) => x.id === id);
     if (c) Object.assign(c, patch);
   },
+  async addInvoiceEventAdmin(invoiceId, input) {
+    const inv = state().invoices.find((i) => i.id === invoiceId);
+    return inv ? pushEvent(inv, input) : null;
+  },
+  async markViewedAdmin(invoiceId) {
+    const inv = state().invoices.find((i) => i.id === invoiceId);
+    if (!inv) return false;
+    const first = !inv.first_viewed_at;
+    inv.first_viewed_at = inv.first_viewed_at ?? now();
+    inv.last_viewed_at = now();
+    return first;
+  },
+  async listReminderCandidatesAdmin() {
+    const s = state();
+    return s.invoices
+      .filter((i) => i.status === "sent")
+      .map((i) => ({ i, contractor: s.contractors.find((c) => c.id === i.contractor_id)! }))
+      .filter(({ contractor }) => contractor.reminders_enabled)
+      .map(({ i, contractor }) => ({
+        invoice: { ...i, customer: s.customers.find((c) => c.id === i.customer_id)! },
+        contractor,
+        sentSteps: s.events.filter((e) => e.invoice_id === i.id && e.kind === "reminder" && e.step !== null).map((e) => e.step!),
+      }));
+  },
+  async claimReminderAdmin(invoiceId, step) {
+    const s = state();
+    const inv = s.invoices.find((i) => i.id === invoiceId);
+    if (!inv) return false;
+    // Mirrors the unique index on (invoice_id, step) for reminders.
+    if (s.events.some((e) => e.invoice_id === invoiceId && e.kind === "reminder" && e.step === step)) return false;
+    pushEvent(inv, { kind: "reminder", step });
+    return true;
+  },
+  async releaseReminderAdmin(invoiceId, step) {
+    const s = state();
+    s.events = s.events.filter((e) => !(e.invoice_id === invoiceId && e.kind === "reminder" && e.step === step));
+  },
 };
+
+/** Activity rows get strictly increasing times so "newest first" is stable within one test. */
+let lastEventAt = 0;
+function pushEvent(inv: Invoice, input: NewInvoiceEvent): InvoiceEvent {
+  lastEventAt = Math.max(Date.now(), lastEventAt + 1);
+  const e: InvoiceEvent = {
+    id: randomUUID(),
+    contractor_id: inv.contractor_id,
+    invoice_id: inv.id,
+    kind: input.kind,
+    step: input.step ?? null,
+    amount: input.amount ?? null,
+    detail: input.detail ?? null,
+    created_at: new Date(lastEventAt).toISOString(),
+  };
+  state().events.push(e);
+  return e;
+}

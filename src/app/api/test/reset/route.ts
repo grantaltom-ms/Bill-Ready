@@ -15,5 +15,5 @@ export async function POST() {
 /** Test-mode only: what emails "went out". */
 export async function GET() {
   if (!isTestMode) return NextResponse.json({ error: "Not found" }, { status: 404 });
-  return NextResponse.json({ emails: sentEmails().map((e) => ({ to: e.to, subject: e.subject })) });
+  return NextResponse.json({ emails: sentEmails().map((e) => ({ to: e.to, subject: e.subject, kind: e.kind })) });
 }

@@ -258,6 +258,7 @@ export async function sendInvoiceAction(invoiceId: string): Promise<ActionResult
   if (inv.status === "draft") {
     await store.setInvoiceStatus(contractor.id, invoiceId, "sent", { sent_at: new Date().toISOString() });
   }
+  await store.addInvoiceEvent(contractor.id, invoiceId, { kind: "sent", detail: inv.customer.email });
   revalidatePath(`/invoices/${invoiceId}`);
   revalidatePath("/invoices");
   return { ok: true, message: t.errors.sentTo(inv.customer.email) };
@@ -273,7 +274,9 @@ export async function markSentAction(invoiceId: string): Promise<ActionResult> {
     revalidatePath(`/invoices/${invoiceId}`);
     return { ok: false, error: notReady };
   }
+  const wasDraft = inv.status === "draft";
   await getStore().setInvoiceStatus(contractor.id, invoiceId, "sent", { sent_at: new Date().toISOString() });
+  if (wasDraft) await getStore().addInvoiceEvent(contractor.id, invoiceId, { kind: "sent" });
   revalidatePath(`/invoices/${invoiceId}`);
   revalidatePath("/invoices");
   return { ok: true };
@@ -380,6 +383,11 @@ export async function recordPaymentAction(_prev: ActionResult | null, form: Form
     method: parsed.data.method,
     received_at: new Date(parsed.data.received_at + "T12:00:00Z").toISOString(),
     note: parsed.data.note ?? null,
+  });
+  await getStore().addInvoiceEvent(contractor.id, invoiceId, {
+    kind: "payment_received",
+    amount: parsed.data.amount,
+    detail: parsed.data.method,
   });
   revalidatePath(`/invoices/${invoiceId}`);
   revalidatePath("/invoices");

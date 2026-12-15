@@ -159,7 +159,7 @@ test("contractor signs in, invoices a customer, gets paid, exports to QuickBooks
   await expect(page.getByRole("status").filter({ hasText: "Sent to" })).toContainText("Sent to ap@rentmilestone.com");
   await expect(page.locator(".pill")).toHaveText("sent");
   const { emails } = await (await page.request.get("/api/test/reset")).json();
-  expect(emails).toEqual([{ to: "ap@rentmilestone.com", subject: `Invoice #1001 from ${BUSINESS} — $324.49` }]);
+  expect(emails).toEqual([{ to: "ap@rentmilestone.com", subject: `Invoice #1001 from ${BUSINESS} — $324.49`, kind: "invoice" }]);
 
   // --- PDF renders
   const pdf = await page.request.get(`/api/invoices/${invoiceId}/pdf`);

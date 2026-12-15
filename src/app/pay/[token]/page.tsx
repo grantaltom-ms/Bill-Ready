@@ -5,6 +5,7 @@ import { fmtDateUS, fmtMoney } from "@/lib/money";
 import { startCheckoutAction } from "@/app/actions";
 import { MockCheckout } from "@/components/mock-checkout";
 import { isTestMode } from "@/lib/mode";
+import { noteCustomerView } from "@/lib/views";
 
 /** Public page the customer lands on from the email. No login; the long token is the secret. */
 export default async function PayPage({
@@ -18,6 +19,7 @@ export default async function PayPage({
   const { paid, mock_checkout } = await searchParams;
   const inv = await getStore().getInvoiceByToken(token);
   if (!inv) notFound();
+  if (!paid && !mock_checkout) await noteCustomerView(getStore(), inv);
   const due = inv.total - inv.amount_paid;
   const isPaid = inv.status === "paid";
   // A draft whose contractor hasn't said where the work was done isn't finished (its tax may change).

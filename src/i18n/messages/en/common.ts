@@ -25,6 +25,7 @@ export const common = {
     paid: "paid",
     overdue: "overdue",
     void: "void",
+    opened: "opened",
     transferPending: "transfer pending",
     transferFailed: "transfer failed",
   },

@@ -11,6 +11,7 @@ const base: Invoice = {
   due_date: "2026-11-13", subtotal: 310, tax_rate: 0.1035, tax_amount: 14.49, total: 324.49, amount_paid: 0,
   notes: 'Thanks, "Bob"', work_city: "Seattle", tax_location_code: "1726", tax_rate_source: "wa_dor", bank_payment_status: null, bank_payment_amount: null, bank_payment_updated_at: null, bank_payment_note: null, public_token: "t", stripe_checkout_session_id: null, stripe_payment_url: null,
   sent_at: null, paid_at: null, created_at: "", updated_at: "",
+  reminders_paused: false, first_viewed_at: null, last_viewed_at: null,
 };
 const lines: InvoiceLine[] = [
   { id: "l1", invoice_id: "i1", contractor_id: "k1", position: 0, service_id: null, description: "Labor, 2 hrs", quantity: 2, rate: 85, amount: 170, taxable: false, expense_id: null },

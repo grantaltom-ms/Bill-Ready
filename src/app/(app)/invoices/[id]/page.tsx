@@ -9,6 +9,9 @@ import { InvoiceActions } from "@/components/invoice-actions";
 import { JobCity } from "@/components/job-city";
 import { waRatesQuick } from "@/lib/tax/job-city";
 import { getLocale, getT } from "@/i18n/server";
+import { InvoiceProgress } from "@/components/invoice-progress";
+import { InvoiceReminders } from "@/components/invoice-reminders";
+import { nextReminderDate, todaySeattle } from "@/lib/reminders";
 
 export default async function InvoicePage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -18,11 +21,33 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
   const m = t.invoices.detail;
   const invoice = await store.getInvoice(contractor.id, id);
   if (!invoice) notFound();
-  const project = invoice.project_id ? await store.getProject(contractor.id, invoice.project_id) : null;
+  const [project, events] = await Promise.all([
+    invoice.project_id ? store.getProject(contractor.id, invoice.project_id) : null,
+    store.listInvoiceEvents(contractor.id, invoice.id),
+  ]);
   const due = invoice.total - invoice.amount_paid;
   const payUrl = `${appUrl()}/pay/${invoice.public_token}`;
   const isDraft = invoice.status === "draft";
   // City suggestions for the "where was the work done?" question; never hold the page up for them.
+  const r = t.activity.reminders;
+  const sentSteps = events.filter((e) => e.kind === "reminder" && e.step !== null).map((e) => e.step!);
+  const closed = invoice.status === "paid" || invoice.status === "void";
+  const next = nextReminderDate(invoice, contractor, sentSteps, todaySeattle());
+  const reminderNote = !contractor.reminders_enabled
+    ? r.offForBusiness
+    : invoice.reminders_paused
+      ? r.paused
+      : closed || due <= 0
+        ? r.done
+        : isDraft
+          ? r.notOut
+          : !invoice.customer.email
+            ? r.noEmail
+            : invoice.bank_payment_status === "processing"
+              ? r.pending
+              : next
+                ? r.next(fmtDate(next, locale))
+                : r.noneLeft;
   const cities = isDraft ? ((await waRatesQuick(invoice.issue_date))?.locations.map((l) => l.label) ?? []) : [];
 
   return (
@@ -39,7 +64,12 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
             </Link>
           )}
         </div>
-        <StatusPill status={invoice.status} dueDate={invoice.due_date} bank={invoice.bank_payment_status} />
+        <StatusPill
+          status={invoice.status}
+          dueDate={invoice.due_date}
+          bank={invoice.bank_payment_status}
+          viewed={invoice.first_viewed_at}
+        />
       </div>
 
       <div className="card">
@@ -77,6 +107,18 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
       {isDraft && <JobCity invoice={invoice} cities={cities} />}
 
       <InvoiceActions invoice={invoice} payUrl={payUrl} />
+
+      {!isDraft && invoice.status !== "void" && <InvoiceProgress invoice={invoice} events={events} t={t} locale={locale} />}
+
+      {!closed && (
+        <InvoiceReminders
+          invoiceId={invoice.id}
+          note={reminderNote}
+          businessOn={contractor.reminders_enabled}
+          paused={invoice.reminders_paused}
+          canToggle={!closed}
+        />
+      )}
 
       <section className="card">
         <ul className="divide-y divide-line">
