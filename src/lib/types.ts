@@ -1,3 +1,5 @@
+import type { Locale } from "@/i18n/config";
+
 export type InvoiceStatus = "draft" | "sent" | "paid" | "overdue" | "void";
 export type TaxRateSource = "wa_dor" | "manual";
 /**
@@ -22,6 +24,8 @@ export interface Contractor {
   stripe_account_id: string | null;
   stripe_onboarded: boolean;
   next_invoice_number: number;
+  /** The language the contractor picked for the app. */
+  locale: Locale;
   created_at: string;
 }
 

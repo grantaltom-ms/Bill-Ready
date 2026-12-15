@@ -6,6 +6,7 @@ import { saveInvoiceAction, type ActionResult } from "@/app/actions";
 import { FormMessage, SubmitButton } from "@/components/forms";
 import { VoiceInvoice, type VoiceResult } from "@/components/voice-invoice";
 import { computeTotals, fmtMoney } from "@/lib/money";
+import { useT } from "@/i18n/client";
 import type { Customer, InvoiceWithDetails, NewLine, Project } from "@/lib/types";
 
 interface LineState {
@@ -34,6 +35,8 @@ export function InvoiceForm({
   /** Lines to add on open, e.g. project costs the contractor chose to bill. */
   extraLines?: NewLine[];
 }) {
+  const t = useT();
+  const m = t.invoices.form;
   const [result, action] = useActionState<ActionResult | null, FormData>(saveInvoiceAction, null);
   const [lines, setLines] = useState<LineState[]>(() => {
     const existing: LineState[] = (invoice?.lines ?? []).map((l, i) => ({
@@ -107,7 +110,7 @@ export function InvoiceForm({
           <VoiceInvoice onDraft={applyDraft} />
           {voice && (
             <div className="card space-y-2 text-sm" data-testid="voice-draft">
-              <p className="font-semibold">Drafted from your voice. Check every line before saving.</p>
+              <p className="font-semibold">{m.voiceDrafted}</p>
               {voice.draft.warnings.length > 0 && (
                 <ul className="list-inside list-disc text-danger">
                   {voice.draft.warnings.map((w) => (
@@ -116,7 +119,7 @@ export function InvoiceForm({
                 </ul>
               )}
               <details>
-                <summary className="cursor-pointer text-muted">What I heard</summary>
+                <summary className="cursor-pointer text-muted">{m.whatIHeard}</summary>
                 <p className="mt-1 whitespace-pre-wrap text-muted">{voice.transcript}</p>
               </details>
             </div>
@@ -125,7 +128,7 @@ export function InvoiceForm({
       )}
 
       <div>
-        <label htmlFor="customer_id">Customer</label>
+        <label htmlFor="customer_id">{m.customer}</label>
         <div className="flex gap-2">
           <select
             id="customer_id"
@@ -137,7 +140,7 @@ export function InvoiceForm({
               if (!projects.some((p) => p.id === projectId && p.customer_id === e.target.value)) setProjectId("");
             }}
           >
-            <option value="">Choose a customer…</option>
+            <option value="">{m.chooseCustomer}</option>
             {customers.map((c) => (
               <option key={c.id} value={c.id}>
                 {c.display_name}
@@ -145,7 +148,7 @@ export function InvoiceForm({
               </option>
             ))}
           </select>
-          <Link href="/customers/new?next=/invoices/new" className="btn-secondary shrink-0 px-3" aria-label="Add new customer">
+          <Link href="/customers/new?next=/invoices/new" className="btn-secondary shrink-0 px-3" aria-label={m.addCustomer}>
             +
           </Link>
         </div>
@@ -153,9 +156,9 @@ export function InvoiceForm({
 
       {customerProjects.length > 0 ? (
         <div>
-          <label htmlFor="project_id">Project (optional)</label>
+          <label htmlFor="project_id">{m.project}</label>
           <select id="project_id" name="project_id" value={projectId} onChange={(e) => setProjectId(e.target.value)}>
-            <option value="">No project</option>
+            <option value="">{m.noProject}</option>
             {customerProjects.map((p) => (
               <option key={p.id} value={p.id}>
                 {p.name}
@@ -169,38 +172,38 @@ export function InvoiceForm({
 
       <div className="grid grid-cols-2 gap-3">
         <div>
-          <label htmlFor="issue_date">Invoice date</label>
+          <label htmlFor="issue_date">{m.invoiceDate}</label>
           <input id="issue_date" name="issue_date" type="date" required defaultValue={invoice?.issue_date ?? defaults.issue_date} />
         </div>
         <div>
-          <label htmlFor="due_date">Due date</label>
+          <label htmlFor="due_date">{m.dueDate}</label>
           <input id="due_date" name="due_date" type="date" required defaultValue={invoice?.due_date ?? defaults.due_date} />
         </div>
       </div>
 
       <fieldset className="space-y-3">
-        <legend className="mb-1 text-sm font-medium text-muted">Line items</legend>
+        <legend className="mb-1 text-sm font-medium text-muted">{m.lineItems}</legend>
         {lines.map((l, i) => (
           <div key={l.key} className="card space-y-2" data-testid="line-item">
             <input type="hidden" name="line_expense_id" value={l.expense_id ?? ""} />
             {l.expense_id && (
               <p className="text-xs font-medium text-accent" data-testid="line-from-cost">
-                From a project cost
+                {m.fromCost}
               </p>
             )}
             <input
               name="line_description"
-              aria-label={`Line ${i + 1} description`}
-              placeholder="Replaced garbage disposal, unit 3B"
+              aria-label={m.lineDescription(i + 1)}
+              placeholder={m.descriptionPlaceholder}
               value={l.description}
               onChange={(e) => update(l.key, { description: e.target.value })}
             />
             <div className="grid grid-cols-[1fr_1fr_auto] items-end gap-2">
               <div>
-                <label className="text-xs">Qty</label>
+                <label className="text-xs">{m.qty}</label>
                 <input
                   name="line_quantity"
-                  aria-label={`Line ${i + 1} quantity`}
+                  aria-label={m.lineQuantity(i + 1)}
                   type="number"
                   inputMode="decimal"
                   step="0.25"
@@ -210,10 +213,10 @@ export function InvoiceForm({
                 />
               </div>
               <div>
-                <label className="text-xs">Rate</label>
+                <label className="text-xs">{m.rate}</label>
                 <input
                   name="line_rate"
-                  aria-label={`Line ${i + 1} rate`}
+                  aria-label={m.lineRate(i + 1)}
                   type="number"
                   inputMode="decimal"
                   step="0.01"
@@ -235,24 +238,24 @@ export function InvoiceForm({
                   checked={l.taxable}
                   onChange={(e) => update(l.key, { taxable: e.target.checked })}
                 />
-                Taxable
+                {m.taxable}
               </label>
-              <button type="button" onClick={() => removeLine(l.key)} className="text-sm text-muted" aria-label={`Remove line ${i + 1}`}>
-                Remove
+              <button type="button" onClick={() => removeLine(l.key)} className="text-sm text-muted" aria-label={m.removeLine(i + 1)}>
+                {m.remove}
               </button>
             </div>
           </div>
         ))}
         <button type="button" onClick={addLine} className="btn-secondary w-full">
-          + Add line
+          {m.addLine}
         </button>
       </fieldset>
 
       <div className="card space-y-2 text-sm">
-        <Row label="Subtotal" value={fmtMoney(totals.subtotal)} />
+        <Row label={m.subtotal} value={fmtMoney(totals.subtotal)} />
         <div className="flex items-center justify-between gap-3">
           <label htmlFor="tax_rate" className="mb-0 flex items-center gap-2 text-sm">
-            Sales tax
+            {m.salesTax}
             <input
               id="tax_rate"
               name="tax_rate"
@@ -268,16 +271,16 @@ export function InvoiceForm({
           </label>
           <span className="tabular-nums">{fmtMoney(totals.tax_amount)}</span>
         </div>
-        <Row label="Total" value={fmtMoney(totals.total)} bold />
+        <Row label={m.total} value={fmtMoney(totals.total)} bold />
       </div>
 
       <div>
-        <label htmlFor="notes">Notes to customer</label>
-        <textarea id="notes" name="notes" rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Thanks for your business. Net 30." />
+        <label htmlFor="notes">{m.notes}</label>
+        <textarea id="notes" name="notes" rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder={m.notesPlaceholder} />
       </div>
 
       <FormMessage result={result} />
-      <SubmitButton>{invoice ? "Save changes" : "Save invoice"}</SubmitButton>
+      <SubmitButton>{invoice ? m.saveChanges : m.saveInvoice}</SubmitButton>
     </form>
   );
 }

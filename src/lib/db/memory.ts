@@ -204,6 +204,7 @@ export const memoryStore: Store = {
       stripe_account_id: null,
       stripe_onboarded: false,
       next_invoice_number: 1001,
+      locale: input.locale ?? "en",
       created_at: now(),
     };
     state().contractors.push(c);

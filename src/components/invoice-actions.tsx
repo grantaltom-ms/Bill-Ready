@@ -5,8 +5,10 @@ import { markSentAction, recordPaymentAction, sendInvoiceAction, voidInvoiceActi
 import { FormMessage, SubmitButton } from "@/components/forms";
 import { todayISO } from "@/lib/money";
 import type { InvoiceWithDetails } from "@/lib/types";
+import { useT } from "@/i18n/client";
 
 export function InvoiceActions({ invoice, payUrl }: { invoice: InvoiceWithDetails; payUrl: string }) {
+  const m = useT().invoices.actions;
   const [msg, setMsg] = useState<ActionResult | null>(null);
   const [pending, start] = useTransition();
   const [showPayment, setShowPayment] = useState(false);
@@ -22,7 +24,7 @@ export function InvoiceActions({ invoice, payUrl }: { invoice: InvoiceWithDetail
   const copyLink = async () => {
     try {
       await navigator.clipboard.writeText(payUrl);
-      setMsg({ ok: true, message: "Payment link copied" });
+      setMsg({ ok: true, message: m.linkCopied });
     } catch {
       setMsg({ ok: false, error: payUrl });
     }
@@ -36,16 +38,16 @@ export function InvoiceActions({ invoice, payUrl }: { invoice: InvoiceWithDetail
             className="btn-primary col-span-2"
             disabled={pending || !invoice.customer.email || needsCity}
             onClick={() => start(async () => setMsg(await sendInvoiceAction(invoice.id)))}
-            title={needsCity ? "Answer where the work was done first" : invoice.customer.email ? undefined : "Add an email to the customer first"}
+            title={needsCity ? m.answerCityFirst : invoice.customer.email ? undefined : m.addEmailFirst}
           >
-            {pending ? "Sending…" : invoice.status === "draft" ? "Email invoice" : "Resend email"}
+            {pending ? m.sending : invoice.status === "draft" ? m.emailInvoice : m.resendEmail}
           </button>
           <button className="btn-secondary" onClick={copyLink} type="button">
-            Copy pay link
+            {m.copyPayLink}
           </button>
           {invoice.status === "draft" ? (
             <button className="btn-secondary" disabled={pending || needsCity} onClick={() => start(async () => setMsg(await markSentAction(invoice.id)))}>
-              Mark as sent
+              {m.markSent}
             </button>
           ) : (
             <button
@@ -56,14 +58,14 @@ export function InvoiceActions({ invoice, payUrl }: { invoice: InvoiceWithDetail
                 setShowPayment(!formOpen);
               }}
             >
-              Record payment
+              {m.recordPayment}
             </button>
           )}
         </div>
       )}
       {needsCity && !closed && (
         <p className="text-xs text-muted" data-testid="needs-city">
-          Answer where the work was done to send this invoice.
+          {m.needsCity}
         </p>
       )}
       <FormMessage result={msg} />
@@ -72,33 +74,33 @@ export function InvoiceActions({ invoice, payUrl }: { invoice: InvoiceWithDetail
       {formOpen && !closed && (
         <form action={payAction} className="card space-y-3">
           <input type="hidden" name="invoice_id" value={invoice.id} />
-          <h3 className="font-medium">Record a payment</h3>
+          <h3 className="font-medium">{m.recordAPayment}</h3>
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label htmlFor="amount">Amount</label>
+              <label htmlFor="amount">{m.amount}</label>
               <input id="amount" name="amount" type="number" step="0.01" min="0.01" inputMode="decimal" defaultValue={due.toFixed(2)} required />
             </div>
             <div>
-              <label htmlFor="method">Method</label>
+              <label htmlFor="method">{m.method}</label>
               <select id="method" name="method" defaultValue="check">
-                <option value="check">Check</option>
-                <option value="cash">Cash</option>
-                <option value="ach">Bank transfer</option>
-                <option value="card">Card (offline)</option>
-                <option value="other">Other</option>
+                <option value="check">{m.methodCheck}</option>
+                <option value="cash">{m.methodCash}</option>
+                <option value="ach">{m.methodAch}</option>
+                <option value="card">{m.methodCard}</option>
+                <option value="other">{m.methodOther}</option>
               </select>
             </div>
           </div>
           <div>
-            <label htmlFor="received_at">Received on</label>
+            <label htmlFor="received_at">{m.receivedOn}</label>
             <input id="received_at" name="received_at" type="date" defaultValue={todayISO()} required />
           </div>
           <div>
-            <label htmlFor="note">Note (check #, etc.)</label>
+            <label htmlFor="note">{m.note}</label>
             <input id="note" name="note" />
           </div>
           <FormMessage result={payResult} />
-          <SubmitButton pendingText="Recording…">Save payment</SubmitButton>
+          <SubmitButton pendingText={m.recording}>{m.savePayment}</SubmitButton>
         </form>
       )}
 
@@ -107,10 +109,10 @@ export function InvoiceActions({ invoice, payUrl }: { invoice: InvoiceWithDetail
           className="btn-ghost w-full text-danger"
           disabled={pending}
           onClick={() => {
-            if (confirm("Void this invoice? It will no longer be payable.")) start(async () => setMsg(await voidInvoiceAction(invoice.id)));
+            if (confirm(m.voidConfirm)) start(async () => setMsg(await voidInvoiceAction(invoice.id)));
           }}
         >
-          Void invoice
+          {m.voidInvoice}
         </button>
       )}
     </div>

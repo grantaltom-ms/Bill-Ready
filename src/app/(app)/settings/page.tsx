@@ -4,10 +4,14 @@ import { isAccountOnboarded } from "@/lib/stripe";
 import { signOut } from "@/app/actions";
 import { ConnectStripe } from "@/components/connect-stripe";
 import { SettingsForm } from "@/components/settings-form";
+import { LanguageChoice } from "@/components/language-choice";
+import { saveLanguageAction } from "@/app/language-actions";
+import { getT } from "@/i18n/server";
 
 export default async function SettingsPage({ searchParams }: { searchParams: Promise<{ stripe?: string }> }) {
   const { stripe: stripeParam } = await searchParams;
   let { contractor } = await requireContractor();
+  const t = await getT();
 
   // Coming back from Stripe onboarding: check status once so the UI is right immediately
   // (the account.updated webhook keeps it right afterwards).
@@ -18,51 +22,55 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
 
   return (
     <div className="space-y-6">
-      <h1 className="text-xl font-medium">Settings</h1>
+      <h1 className="text-xl font-medium">{t.settings.title}</h1>
+
+      <section className="card space-y-3" data-testid="settings-language">
+        <h2 className="font-medium">{t.common.language.label}</h2>
+        <p className="text-sm text-muted">{t.common.language.settingsHint}</p>
+        <LanguageChoice save={saveLanguageAction} />
+      </section>
 
       <section className="card space-y-3">
-        <h2 className="font-medium">Online payments</h2>
+        <h2 className="font-medium">{t.settings.onlinePayments}</h2>
         {contractor.stripe_onboarded ? (
           <p className="text-sm text-ok" data-testid="stripe-status">
-            Stripe connected. Customers can pay invoices online by bank transfer (ACH), and payouts go to your bank.
+            {t.settings.stripeConnected}
           </p>
         ) : (
           <>
             <p className="text-sm text-muted" data-testid="stripe-status">
-              Connect a Stripe account so customers can pay invoices online by bank transfer (ACH). Cards aren&apos;t accepted. Stripe verifies your identity and bank; Bill Ready never sees your bank details.
-              A {contractor.platform_fee_bps / 100}% platform fee is added to Stripe&apos;s processing fee on each online payment.
+              {t.settings.stripeConnect(contractor.platform_fee_bps / 100)}
             </p>
-            <ConnectStripe label={contractor.stripe_account_id ? "Finish Stripe setup" : "Connect Stripe"} />
+            <ConnectStripe label={contractor.stripe_account_id ? t.settings.finishStripe : t.settings.connectStripe} />
           </>
         )}
       </section>
 
       <section className="card">
-        <h2 className="mb-3 font-medium">Business details</h2>
+        <h2 className="mb-3 font-medium">{t.settings.businessDetails}</h2>
         <SettingsForm contractor={contractor} />
       </section>
 
       <section className="card space-y-3">
-        <h2 className="font-medium">QuickBooks Online export</h2>
+        <h2 className="font-medium">{t.settings.quickbooks}</h2>
         <p className="text-sm text-muted">
-          CSV files shaped for QuickBooks&apos; built-in importer. Import customers first, then invoices, then payments.
-          Customer names must match QuickBooks exactly — set a &ldquo;QuickBooks display name&rdquo; on any customer that differs.
+          {t.settings.quickbooksBody}
         </p>
         <div className="grid grid-cols-3 gap-2">
           <a className="btn-secondary" href="/api/export?type=customers" download>
-            Customers
+            {t.settings.exportCustomers}
           </a>
           <a className="btn-secondary" href="/api/export?type=invoices" download>
-            Invoices
+            {t.settings.exportInvoices}
           </a>
           <a className="btn-secondary" href="/api/export?type=payments" download>
-            Payments
+            {t.settings.exportPayments}
           </a>
         </div>
       </section>
 
       <form action={signOut}>
-        <button className="btn-ghost w-full text-muted">Sign out</button>
+        <button className="btn-ghost w-full text-muted">{t.settings.signOut}</button>
       </form>
     </div>
   );

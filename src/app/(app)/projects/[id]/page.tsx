@@ -3,7 +3,8 @@ import { notFound } from "next/navigation";
 import { requireContractor } from "@/lib/auth";
 import { getStore } from "@/lib/db";
 import { projectTotals } from "@/lib/expenses";
-import { fmtMoney } from "@/lib/money";
+import { fmtDate, fmtMoney } from "@/lib/money";
+import { getLocale, getT } from "@/i18n/server";
 import { StatusPill } from "@/components/status";
 import { ExpenseForm } from "@/components/expense-form";
 import { ExpenseList } from "@/components/expense-list";
@@ -15,6 +16,8 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
   const { pick } = await searchParams;
   const { contractor } = await requireContractor();
   const store = getStore();
+  const [t, locale] = await Promise.all([getT(), getLocale()]);
+  const m = t.projects.page;
   const project = await store.getProject(contractor.id, id);
   if (!project) notFound();
   const [expenses, allInvoices, customers] = await Promise.all([
@@ -32,7 +35,7 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
       <div>
         <div className="flex items-start justify-between gap-3">
           <h1 className="text-xl font-medium">{project.name}</h1>
-          {project.status === "done" && <span className="pill bg-cream text-muted">done</span>}
+          {project.status === "done" && <span className="pill bg-cream text-muted">{m.doneBadge}</span>}
         </div>
         <Link href={`/customers/${project.customer.id}`} className="text-sm text-accent">
           {project.customer.display_name}
@@ -41,16 +44,16 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
       </div>
 
       <div className="grid grid-cols-3 gap-3">
-        <Stat label="Spent" value={fmtMoney(totals.cost)} />
-        <Stat label="Billed" value={fmtMoney(totals.billedCost)} />
-        <Stat label="To bill" value={fmtMoney(totals.unbilledCharge)} testId="to-bill" tone={totals.unbilledCount > 0 ? "warn" : undefined} />
+        <Stat label={m.spent} value={fmtMoney(totals.cost)} />
+        <Stat label={m.billed} value={fmtMoney(totals.billedCost)} />
+        <Stat label={m.toBill} value={fmtMoney(totals.unbilledCharge)} testId="to-bill" tone={totals.unbilledCount > 0 ? "warn" : undefined} />
       </div>
 
       <section>
-        <h2 className="mb-2 font-medium">Costs</h2>
+        <h2 className="mb-2 font-medium">{m.costs}</h2>
         {pick === "none" && (
           <p role="alert" className="callout callout-error mb-2">
-            Tick at least one cost to bill.
+            {m.pickNone}
           </p>
         )}
         <ExpenseList
@@ -61,31 +64,31 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
       </section>
 
       <section className="card">
-        <h2 className="mb-2 font-medium">Scan a receipt</h2>
+        <h2 className="mb-2 font-medium">{m.scanHeading}</h2>
         <ReceiptScan projectId={project.id} />
       </section>
 
       <section className="card">
-        <h2 className="mb-3 font-medium">Add a cost by hand</h2>
+        <h2 className="mb-3 font-medium">{m.addByHand}</h2>
         <ExpenseForm projectId={project.id} />
       </section>
 
       <section>
         <div className="mb-2 flex items-center justify-between">
-          <h2 className="font-medium">Invoices</h2>
+          <h2 className="font-medium">{m.invoices}</h2>
           <Link href={`/invoices/new?project=${project.id}`} className="text-sm text-accent">
-            New invoice
+            {m.newInvoice}
           </Link>
         </div>
         {projectInvoices.length === 0 ? (
-          <p className="card text-sm text-muted">No invoices for this project yet.</p>
+          <p className="card text-sm text-muted">{m.noInvoices}</p>
         ) : (
           <ul className="divide-y divide-line overflow-hidden rounded-lg border border-line bg-card">
             {projectInvoices.map((i) => (
               <li key={i.id}>
                 <Link href={`/invoices/${i.id}`} className="flex items-center justify-between px-4 py-3">
                   <span>
-                    #{i.invoice_number} · {i.issue_date}
+                    #{i.invoice_number} · {fmtDate(i.issue_date, locale)}
                   </span>
                   <span className="flex items-center gap-2">
                     <span className="font-semibold">{fmtMoney(i.total)}</span>
@@ -99,7 +102,7 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
       </section>
 
       <details className="card">
-        <summary className="cursor-pointer font-medium">Project details</summary>
+        <summary className="cursor-pointer font-medium">{m.details}</summary>
         <div className="mt-3">
           <ProjectForm customers={customers} project={project} />
         </div>

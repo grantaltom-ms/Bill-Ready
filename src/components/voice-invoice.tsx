@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { VoiceDraft } from "@/lib/voice/draft";
+import { useT } from "@/i18n/client";
 
 export interface VoiceResult {
   transcript: string;
@@ -18,6 +19,7 @@ function pickMime(): string | undefined {
 
 /** Phone-friendly push-to-talk: tap, speak the invoice, tap again. Hands back a draft to review. */
 export function VoiceInvoice({ onDraft }: { onDraft: (result: VoiceResult) => void }) {
+  const m = useT().invoices.voice;
   const [phase, setPhase] = useState<Phase>("idle");
   const [error, setError] = useState<string | null>(null);
   const recorder = useRef<MediaRecorder | null>(null);
@@ -43,7 +45,7 @@ export function VoiceInvoice({ onDraft }: { onDraft: (result: VoiceResult) => vo
     const blob = new Blob(chunks.current, { type: mime });
     if (blob.size < 1000) {
       setPhase("idle");
-      setError("I didn't catch anything. Tap the mic and try again.");
+      setError(m.nothingHeard);
       return;
     }
     const body = new FormData();
@@ -51,19 +53,19 @@ export function VoiceInvoice({ onDraft }: { onDraft: (result: VoiceResult) => vo
     try {
       const res = await fetch("/api/voice/invoice", { method: "POST", body });
       const data = (await res.json()) as { error?: string; transcript?: string; draft?: VoiceDraft };
-      if (!res.ok || !data.draft || data.transcript === undefined) throw new Error(data.error ?? "Something went wrong.");
+      if (!res.ok || !data.draft || data.transcript === undefined) throw new Error(data.error ?? m.somethingWrong);
       setPhase("idle");
       onDraft({ transcript: data.transcript, draft: data.draft });
     } catch (err) {
       setPhase("idle");
-      setError(err instanceof Error ? err.message : "Something went wrong.");
+      setError(err instanceof Error ? err.message : m.somethingWrong);
     }
   }
 
   async function start() {
     setError(null);
     if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
-      setError("This browser can't record audio. Type the invoice below instead.");
+      setError(m.cantRecord);
       return;
     }
     try {
@@ -84,7 +86,7 @@ export function VoiceInvoice({ onDraft }: { onDraft: (result: VoiceResult) => vo
       timer.current = window.setTimeout(stop, MAX_RECORD_MS);
     } catch {
       releaseMic();
-      setError("Bill Ready needs microphone access. Allow it in your browser settings, then try again.");
+      setError(m.micAccess);
     }
   }
 
@@ -99,8 +101,7 @@ export function VoiceInvoice({ onDraft }: { onDraft: (result: VoiceResult) => vo
     }
   }
 
-  const label =
-    phase === "recording" ? "Stop recording" : phase === "working" ? "Drafting the invoice…" : "Speak the invoice";
+  const label = phase === "recording" ? m.stopRecording : phase === "working" ? m.drafting : m.speak;
 
   return (
     <div className="card space-y-2">
@@ -114,9 +115,7 @@ export function VoiceInvoice({ onDraft }: { onDraft: (result: VoiceResult) => vo
         {label}
       </button>
       <p className="text-xs text-muted">
-        {phase === "recording"
-          ? "Speak the customer, then each item with quantity and price. Tap stop when you're done."
-          : "Example: “For Henderson. Two hours of labor at 85, and a garbage disposal for 120 plus tax.”"}
+        {phase === "recording" ? m.recordingHint : m.example}
       </p>
       {error && (
         <p role="alert" className="callout callout-error">

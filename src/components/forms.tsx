@@ -3,10 +3,11 @@
 import { useSyncExternalStore } from "react";
 import { useFormStatus } from "react-dom";
 import type { ActionResult } from "@/app/actions";
+import { useT } from "@/i18n/client";
 
 export function SubmitButton({
   children,
-  pendingText = "Saving…",
+  pendingText,
   className = "btn-primary w-full",
 }: {
   children: React.ReactNode;
@@ -14,6 +15,7 @@ export function SubmitButton({
   className?: string;
 }) {
   const { pending } = useFormStatus();
+  const t = useT();
   // Lets tests (and screen readers) know the form is interactive; avoids submitting before hydration.
   const hydrated = useSyncExternalStore(
     () => () => {},
@@ -22,7 +24,7 @@ export function SubmitButton({
   );
   return (
     <button type="submit" className={className} disabled={pending} data-hydrated={hydrated ? "true" : undefined}>
-      {pending ? pendingText : children}
+      {pending ? (pendingText ?? t.common.saving) : children}
     </button>
   );
 }

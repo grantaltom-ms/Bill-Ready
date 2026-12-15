@@ -1,0 +1,51 @@
+/** Customer list, a customer's page, the customer form and importing customers from old invoices. */
+export const customers = {
+  title: "Customers",
+  add: "Add customer",
+  added: (n: number) => `Added ${n} ${n === 1 ? "customer" : "customers"} from your invoices.`,
+  noneAdded: "No new customers added.",
+  /** Follows the added sentence, so it starts with a space. */
+  skipped: (n: number) => ` Skipped ${n} already in your list.`,
+  importLink: "Import from old invoices",
+  empty:
+    "No customers yet. Add the people you bill (landlords, property managers, homeowners), or import them from invoices you've sent before.",
+  noContactInfo: "No contact info",
+  detail: {
+    newInvoice: "New invoice",
+    projects: "Projects",
+    newProject: "New project",
+    noProjects: "No projects for this customer yet.",
+    spent: (amount: string) => `${amount} spent`,
+    invoices: "Invoices",
+    noInvoices: "No invoices for this customer yet.",
+    details: "Details",
+  },
+  newTitle: "New customer",
+  form: {
+    name: "Name",
+    namePlaceholder: "Bob Henderson",
+    company: "Company (optional)",
+    companyPlaceholder: "Milestone Properties",
+    email: "Email",
+    phone: "Phone",
+    serviceAddress: "Service address",
+    serviceAddressPlaceholder: "Where the work happens",
+    billingAddress: "Billing address (if different)",
+    qboName: "QuickBooks display name (optional)",
+    qboNamePlaceholder: "Exactly as it appears in QuickBooks",
+    qboNameHint: "Used in exports so QuickBooks matches the right customer.",
+    notes: "Notes",
+    notesPlaceholder: "Gate code, net-30 terms, etc.",
+    saveChanges: "Save changes",
+    saveCustomer: "Save customer",
+  },
+  import: {
+    back: "← Customers",
+    title: "Import from old invoices",
+    intro:
+      "Upload invoices you've sent before. Bill Ready finds who they were billed to, and you pick who to add. People already in your customers are skipped. The files aren't kept.",
+    nothingFound: "No customers were found on those invoices.",
+    adding: "Adding…",
+    addN: (n: number) => `Add ${n} ${n === 1 ? "customer" : "customers"}`,
+  },
+};

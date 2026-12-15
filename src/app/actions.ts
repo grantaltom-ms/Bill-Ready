@@ -13,6 +13,8 @@ import { requestOrigin } from "@/lib/origin";
 import { friendlyAuthError } from "@/lib/auth-messages";
 import { answerWorkCity, checkReadyToFinalize } from "@/lib/tax/job-city";
 import { pct } from "@/lib/tax/wa-rates";
+import { getLocale, getT, setLocaleCookie } from "@/i18n/server";
+import type { Messages } from "@/i18n/messages/en";
 import { readReceiptFile, READABLE_RECEIPT_TYPES, type ReceiptReading } from "@/lib/receipts/reader";
 
 export type ActionResult = { ok: true; message?: string } | { ok: false; error: string };
@@ -23,9 +25,15 @@ const optStr = (max = 500) => str(max).transform((s) => (s === "" ? null : s)).n
 // ---------- auth
 
 export async function sendMagicLink(_prev: ActionResult | null, form: FormData): Promise<ActionResult> {
+  const t = await getT();
   const email = z.string().email().safeParse(String(form.get("email") ?? "").trim());
-  if (!email.success) return { ok: false, error: "Enter a valid email address" };
+  if (!email.success) return { ok: false, error: t.errors.validEmail };
   if (isTestMode) {
+    // Like the real sign-in link (auth/callback): show the app in the language this contractor saved.
+    const store = getStore();
+    const user = await store.currentUser();
+    const contractor = user ? await store.contractorForUser(user.id) : null;
+    if (contractor) await setLocaleCookie(contractor.locale);
     revalidatePath("/", "layout");
     redirect("/dashboard");
   }
@@ -34,8 +42,8 @@ export async function sendMagicLink(_prev: ActionResult | null, form: FormData):
     email: email.data,
     options: { emailRedirectTo: `${await requestOrigin()}/auth/callback` },
   });
-  if (error) return { ok: false, error: friendlyAuthError(error.message) };
-  return { ok: true, message: "Check your email for a sign-in link. Open it on this same device and browser." };
+  if (error) return { ok: false, error: friendlyAuthError(error.message, t) };
+  return { ok: true, message: t.errors.checkEmail };
 }
 
 export async function signOut() {
@@ -48,8 +56,8 @@ export async function signOut() {
 
 // ---------- contractor
 
-const contractorSchema = z.object({
-  business_name: str(120).min(1, "Business name is required"),
+const contractorSchema = (t: Messages) => z.object({
+  business_name: str(120).min(1, t.errors.businessNameRequired),
   email: optStr(200),
   phone: optStr(40),
   address: optStr(400),
@@ -57,25 +65,27 @@ const contractorSchema = z.object({
 
 export async function createContractorAction(_prev: ActionResult | null, form: FormData): Promise<ActionResult> {
   const user = await requireUser();
-  const parsed = contractorSchema.safeParse(Object.fromEntries(form));
+  const t = await getT();
+  const parsed = contractorSchema(t).safeParse(Object.fromEntries(form));
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0].message };
   const store = getStore();
   const existing = await store.contractorForUser(user.id);
-  if (!existing) await store.createContractor(user.id, parsed.data);
+  if (!existing) await store.createContractor(user.id, { ...parsed.data, locale: await getLocale() });
   revalidatePath("/", "layout"); // the app layout's "no business yet → onboarding" decision is now stale
   redirect("/dashboard");
 }
 
 export async function updateSettingsAction(_prev: ActionResult | null, form: FormData): Promise<ActionResult> {
   const { contractor } = await requireContractor();
-  const parsed = contractorSchema
+  const t = await getT();
+  const parsed = contractorSchema(t)
     .extend({ default_tax_rate: z.coerce.number().min(0).max(100) })
     .safeParse(Object.fromEntries(form));
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0].message };
   const { default_tax_rate, ...rest } = parsed.data;
   await getStore().updateContractor(contractor.id, { ...rest, default_tax_rate: default_tax_rate / 100 });
   revalidatePath("/settings");
-  return { ok: true, message: "Saved" };
+  return { ok: true, message: t.errors.saved };
 }
 
 export async function startStripeOnboarding(): Promise<ActionResult | void> {
@@ -89,15 +99,15 @@ export async function startStripeOnboarding(): Promise<ActionResult | void> {
     url = link.url;
   } catch (err) {
     console.error("Stripe onboarding failed", err);
-    return { ok: false, error: "Stripe couldn't start setup right now. Please try again in a minute." };
+    return { ok: false, error: (await getT()).errors.stripeCouldNotStart };
   }
   redirect(url);
 }
 
 // ---------- customers
 
-const customerSchema = z.object({
-  display_name: str(120).min(1, "Name is required"),
+const customerSchema = (t: Messages) => z.object({
+  display_name: str(120).min(1, t.errors.nameRequired),
   company: optStr(120),
   email: optStr(200),
   phone: optStr(40),
@@ -109,7 +119,7 @@ const customerSchema = z.object({
 
 export async function saveCustomerAction(_prev: ActionResult | null, form: FormData): Promise<ActionResult> {
   const { contractor } = await requireContractor();
-  const parsed = customerSchema.safeParse(Object.fromEntries(form));
+  const parsed = customerSchema(await getT()).safeParse(Object.fromEntries(form));
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0].message };
   const id = String(form.get("id") ?? "");
   const store = getStore();
@@ -123,22 +133,22 @@ export async function saveCustomerAction(_prev: ActionResult | null, form: FormD
 
 // ---------- invoices
 
-const lineSchema = z.object({
-  description: str(500).min(1, "Each line needs a description"),
-  quantity: z.coerce.number().positive("Quantity must be greater than 0"),
+const lineSchema = (t: Messages) => z.object({
+  description: str(500).min(1, t.errors.lineNeedsDescription),
+  quantity: z.coerce.number().positive(t.errors.quantityPositive),
   rate: z.coerce.number().min(0),
   taxable: z.boolean(),
   expense_id: z.string().uuid().nullable(),
 });
 
-const invoiceSchema = z.object({
-  customer_id: z.string().min(1, "Pick a customer"),
+const invoiceSchema = (t: Messages) => z.object({
+  customer_id: z.string().min(1, t.errors.pickCustomer),
   project_id: z.string().uuid().nullable(),
-  issue_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Invoice date is required"),
-  due_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Due date is required"),
+  issue_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, t.errors.invoiceDateRequired),
+  due_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, t.errors.dueDateRequired),
   tax_rate: z.coerce.number().min(0).max(100),
   notes: optStr(2000),
-  lines: z.array(lineSchema).min(1, "Add at least one line item"),
+  lines: z.array(lineSchema(t)).min(1, t.errors.addLine),
 });
 
 function parseLines(form: FormData) {
@@ -160,7 +170,8 @@ function parseLines(form: FormData) {
 
 export async function saveInvoiceAction(_prev: ActionResult | null, form: FormData): Promise<ActionResult> {
   const { contractor } = await requireContractor();
-  const parsed = invoiceSchema.safeParse({
+  const t = await getT();
+  const parsed = invoiceSchema(t).safeParse({
     customer_id: form.get("customer_id"),
     project_id: String(form.get("project_id") ?? "") || null,
     issue_date: form.get("issue_date"),
@@ -176,10 +187,10 @@ export async function saveInvoiceAction(_prev: ActionResult | null, form: FormDa
 
   if (input.project_id) {
     const project = await store.getProject(contractor.id, input.project_id);
-    if (!project) return { ok: false, error: "That project wasn't found" };
-    if (project.customer_id !== input.customer_id) return { ok: false, error: "That project belongs to a different customer" };
+    if (!project) return { ok: false, error: t.errors.projectNotFound };
+    if (project.customer_id !== input.customer_id) return { ok: false, error: t.errors.projectOtherCustomer };
   }
-  const problem = await checkExpenseLines(contractor.id, id || null, input.lines);
+  const problem = await checkExpenseLines(contractor.id, id || null, input.lines, t);
   if (problem) return { ok: false, error: problem };
 
   // A rate looked up for the job's city that the contractor then changes by hand is theirs now.
@@ -193,7 +204,7 @@ export async function saveInvoiceAction(_prev: ActionResult | null, form: FormDa
     inv = id ? await store.updateInvoice(contractor.id, id, input) : await store.createInvoice(contractor.id, input);
   } catch (err) {
     const msg = err instanceof Error ? err.message : "";
-    if (msg.includes("already billed")) return { ok: false, error: `A cost on this invoice is ${msg.slice(msg.indexOf("already billed"))}` };
+    if (msg.includes("already billed")) return { ok: false, error: t.errors.lineAlreadyBilled(/#(\S+)/.exec(msg)?.[1] ?? "") };
     throw err;
   }
   revalidatePath("/invoices");
@@ -210,18 +221,19 @@ async function checkExpenseLines(
   contractorId: string,
   invoiceId: string | null,
   lines: { expense_id: string | null }[],
+  t: Messages,
 ): Promise<string | null> {
   const ids = lines.map((l) => l.expense_id).filter((x): x is string => !!x);
   if (ids.length === 0) return null;
-  if (new Set(ids).size !== ids.length) return "The same cost is on this invoice twice";
+  if (new Set(ids).size !== ids.length) return t.errors.sameCostTwice;
   const store = getStore();
   const expenses = await store.getExpenses(contractorId, ids);
-  if (expenses.length !== ids.length) return "A cost on this invoice no longer exists";
+  if (expenses.length !== ids.length) return t.errors.costGone;
   for (const e of expenses) {
-    if (!e.billable) return `"${e.description}" is marked as not billed`;
+    if (!e.billable) return t.errors.costNotBilled(e.description);
     if (e.invoice_id && e.invoice_id !== invoiceId) {
       const other = await store.getInvoice(contractorId, e.invoice_id);
-      if (other && other.status !== "void") return `"${e.description}" is already billed on invoice #${other.invoice_number}`;
+      if (other && other.status !== "void") return t.errors.costBilledElsewhere(e.description, other.invoice_number);
     }
   }
   return null;
@@ -229,15 +241,17 @@ async function checkExpenseLines(
 
 export async function sendInvoiceAction(invoiceId: string): Promise<ActionResult> {
   const { contractor } = await requireContractor();
+  const t = await getT();
   const store = getStore();
   const inv = await store.getInvoice(contractor.id, invoiceId);
-  if (!inv) return { ok: false, error: "Invoice not found" };
-  if (inv.status === "void") return { ok: false, error: "Invoice is void" };
-  const notReady = await checkReadyToFinalize(contractor.id, inv);
+  if (!inv) return { ok: false, error: t.errors.invoiceNotFound };
+  if (inv.status === "void") return { ok: false, error: t.errors.invoiceVoid };
+  const notReady = await checkReadyToFinalize(contractor.id, inv, t);
   if (notReady) {
     revalidatePath(`/invoices/${invoiceId}`);
     return { ok: false, error: notReady };
   }
+  if (!inv.customer.email) return { ok: false, error: t.errors.noCustomerEmail };
   const payUrl = `${appUrl()}/pay/${inv.public_token}`;
   const res = await sendInvoiceEmail({ ...inv, contractor }, payUrl);
   if (!res.ok) return res;
@@ -246,14 +260,15 @@ export async function sendInvoiceAction(invoiceId: string): Promise<ActionResult
   }
   revalidatePath(`/invoices/${invoiceId}`);
   revalidatePath("/invoices");
-  return { ok: true, message: `Sent to ${inv.customer.email}` };
+  return { ok: true, message: t.errors.sentTo(inv.customer.email) };
 }
 
 export async function markSentAction(invoiceId: string): Promise<ActionResult> {
   const { contractor } = await requireContractor();
+  const t = await getT();
   const inv = await getStore().getInvoice(contractor.id, invoiceId);
-  if (!inv) return { ok: false, error: "Invoice not found" };
-  const notReady = await checkReadyToFinalize(contractor.id, inv);
+  if (!inv) return { ok: false, error: t.errors.invoiceNotFound };
+  const notReady = await checkReadyToFinalize(contractor.id, inv, t);
   if (notReady) {
     revalidatePath(`/invoices/${invoiceId}`);
     return { ok: false, error: notReady };
@@ -281,21 +296,22 @@ export type WorkCityResult =
   | { ok: true; message: string }
   | { ok: false; error: string; options?: { label: string; rate: string }[]; askRate?: boolean };
 
-const citySchema = z.object({
+const citySchema = (t: Messages) => z.object({
   invoice_id: z.string().min(1),
-  city: str(80).min(1, "Type the city where the work was done"),
+  city: str(80).min(1, t.errors.typeCity),
   manual_rate: z
     .string()
     .trim()
     .optional()
     .transform((s) => (s ? Number(s) : null))
-    .refine((n) => n === null || (Number.isFinite(n) && n >= 0 && n <= 20), "Enter a tax rate between 0 and 20%"),
+    .refine((n) => n === null || (Number.isFinite(n) && n >= 0 && n <= 20), t.errors.rateRange),
 });
 
 /** The question before an invoice is finalized: what city was the work done in? */
 export async function setWorkCityAction(_prev: WorkCityResult | null, form: FormData): Promise<WorkCityResult> {
   const { contractor } = await requireContractor();
-  const parsed = citySchema.safeParse({
+  const t = await getT();
+  const parsed = citySchema(t).safeParse({
     invoice_id: form.get("invoice_id"),
     city: form.get("city") ?? "",
     manual_rate: form.get("manual_rate") ?? undefined,
@@ -304,8 +320,8 @@ export async function setWorkCityAction(_prev: WorkCityResult | null, form: Form
   const { invoice_id, city, manual_rate } = parsed.data;
   const store = getStore();
   const inv = await store.getInvoice(contractor.id, invoice_id);
-  if (!inv) return { ok: false, error: "Invoice not found" };
-  if (inv.status !== "draft") return { ok: false, error: "This invoice has already gone out, so its tax can't change here" };
+  if (!inv) return { ok: false, error: t.errors.invoiceNotFound };
+  if (inv.status !== "draft") return { ok: false, error: t.errors.alreadyOut };
 
   if (manual_rate !== null) {
     await store.setInvoiceTaxLocation(contractor.id, inv.id, {
@@ -315,7 +331,7 @@ export async function setWorkCityAction(_prev: WorkCityResult | null, form: Form
       tax_rate: manual_rate / 100,
     });
     revalidatePath(`/invoices/${inv.id}`);
-    return { ok: true, message: `Saved: work done in ${city}, taxed at ${pct(manual_rate / 100)}.` };
+    return { ok: true, message: t.errors.savedManualRate(city, pct(manual_rate / 100)) };
   }
 
   const answer = await answerWorkCity(contractor.id, inv, city);
@@ -323,31 +339,31 @@ export async function setWorkCityAction(_prev: WorkCityResult | null, form: Form
     case "saved":
       revalidatePath(`/invoices/${inv.id}`);
       revalidatePath("/invoices");
-      return { ok: true, message: `Saved: ${answer.location.label}, ${pct(answer.location.rate)} sales tax.` };
+      return { ok: true, message: t.errors.savedCity(answer.location.label, pct(answer.location.rate)) };
     case "pick":
       return {
         ok: false,
-        error: `Washington has more than one tax area called ${city}. Which one was it?`,
+        error: t.errors.pickTaxArea(city),
         options: answer.options.map((o) => ({ label: o.label, rate: pct(o.rate) })),
       };
     case "unknown":
       return {
         ok: false,
-        error: `I couldn't find ${city} in Washington's tax rate list. Pick one below, check the spelling, or type the rate yourself.`,
+        error: t.errors.cityUnknown(city),
         options: answer.suggestions.map((o) => ({ label: o.label, rate: pct(o.rate) })),
         askRate: true,
       };
     case "unreachable":
       return {
         ok: false,
-        error: "Washington's tax rate list can't be reached right now. Type the rate for this city yourself, or try again in a minute.",
+        error: t.errors.ratesUnreachable,
         askRate: true,
       };
   }
 }
 
-const paymentSchema = z.object({
-  amount: z.coerce.number().positive("Amount must be greater than 0"),
+const paymentSchema = (t: Messages) => z.object({
+  amount: z.coerce.number().positive(t.errors.amountPositive),
   method: z.enum(["card", "check", "cash", "ach", "other"]),
   received_at: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   note: optStr(500),
@@ -356,7 +372,8 @@ const paymentSchema = z.object({
 export async function recordPaymentAction(_prev: ActionResult | null, form: FormData): Promise<ActionResult> {
   const { contractor } = await requireContractor();
   const invoiceId = String(form.get("invoice_id") ?? "");
-  const parsed = paymentSchema.safeParse(Object.fromEntries(form));
+  const t = await getT();
+  const parsed = paymentSchema(t).safeParse(Object.fromEntries(form));
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0].message };
   await getStore().addPayment(contractor.id, invoiceId, {
     amount: parsed.data.amount,
@@ -366,7 +383,7 @@ export async function recordPaymentAction(_prev: ActionResult | null, form: Form
   });
   revalidatePath(`/invoices/${invoiceId}`);
   revalidatePath("/invoices");
-  return { ok: true, message: "Payment recorded" };
+  return { ok: true, message: t.errors.paymentRecorded };
 }
 
 /** Public pay page → Stripe Checkout. Uses the invoice's public token, not a login. */
@@ -388,9 +405,9 @@ export async function startCheckoutAction(token: string) {
 
 // ---------- projects
 
-const projectSchema = z.object({
-  customer_id: z.string().uuid("Pick a customer"),
-  name: str(120).min(1, "Give the project a name"),
+const projectSchema = (t: Messages) => z.object({
+  customer_id: z.string().uuid(t.errors.pickCustomer),
+  name: str(120).min(1, t.errors.projectName),
   site_address: optStr(400),
   status: z.enum(["active", "done"]).default("active"),
   notes: optStr(2000),
@@ -398,7 +415,8 @@ const projectSchema = z.object({
 
 export async function saveProjectAction(_prev: ActionResult | null, form: FormData): Promise<ActionResult> {
   const { contractor } = await requireContractor();
-  const parsed = projectSchema.safeParse({
+  const t = await getT();
+  const parsed = projectSchema(t).safeParse({
     customer_id: form.get("customer_id"),
     name: form.get("name"),
     site_address: form.get("site_address"),
@@ -407,14 +425,14 @@ export async function saveProjectAction(_prev: ActionResult | null, form: FormDa
   });
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0].message };
   const store = getStore();
-  if (!(await store.getCustomer(contractor.id, parsed.data.customer_id))) return { ok: false, error: "Pick a customer" };
+  if (!(await store.getCustomer(contractor.id, parsed.data.customer_id))) return { ok: false, error: t.errors.pickCustomer };
   const id = String(form.get("id") ?? "");
   const p = id
     ? await store.updateProject(contractor.id, id, parsed.data)
     : await store.createProject(contractor.id, parsed.data);
   revalidatePath("/projects");
   revalidatePath(`/projects/${p.id}`);
-  if (id) return { ok: true, message: "Saved" };
+  if (id) return { ok: true, message: t.errors.saved };
   redirect(`/projects/${p.id}`);
 }
 
@@ -429,21 +447,23 @@ const RECEIPT_TYPES: Record<string, string> = {
 };
 const MAX_RECEIPT_BYTES = 4 * 1024 * 1024;
 
-const expenseSchema = z
-  .object({
-    expense_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Pick the date you paid"),
-    vendor: optStr(120),
-    description: str(500).min(1, "Say what the cost was for"),
-    amount: z.coerce.number({ message: "Enter what you paid" }).min(0, "Amount can't be negative").max(10_000_000),
-    pricing: z.enum(["cost", "markup", "none"]),
-    markup_pct: z.coerce.number().min(0, "Markup can't be negative").max(1000, "Markup looks too high"),
-    taxable: z.boolean(),
-  })
-  .refine((v) => v.pricing !== "markup" || v.markup_pct > 0, { message: "Enter a markup percent", path: ["markup_pct"] });
+const expenseSchema = (t: Messages) =>
+  z
+    .object({
+      expense_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, t.errors.pickPaidDate),
+      vendor: optStr(120),
+      description: str(500).min(1, t.errors.sayWhatFor),
+      amount: z.coerce.number({ message: t.errors.enterPaid }).min(0, t.errors.amountNotNegative).max(10_000_000),
+      pricing: z.enum(["cost", "markup", "none"]),
+      markup_pct: z.coerce.number().min(0, t.errors.markupNotNegative).max(1000, t.errors.markupTooHigh),
+      taxable: z.boolean(),
+    })
+    .refine((v) => v.pricing !== "markup" || v.markup_pct > 0, { message: t.errors.enterMarkup, path: ["markup_pct"] });
 
 export async function saveExpenseAction(_prev: ActionResult | null, form: FormData): Promise<ActionResult> {
   const { contractor } = await requireContractor();
-  const parsed = expenseSchema.safeParse({
+  const t = await getT();
+  const parsed = expenseSchema(t).safeParse({
     expense_date: form.get("expense_date"),
     vendor: form.get("vendor"),
     description: form.get("description"),
@@ -463,21 +483,21 @@ export async function saveExpenseAction(_prev: ActionResult | null, form: FormDa
 
   const receipt = form.get("receipt");
   const file = receipt instanceof File && receipt.size > 0 ? receipt : null;
-  if (file && !RECEIPT_TYPES[file.type]) return { ok: false, error: "Receipts can be a photo (JPG, PNG, HEIC) or a PDF" };
-  if (file && file.size > MAX_RECEIPT_BYTES) return { ok: false, error: "That receipt file is too big. Try a photo instead of a scan." };
+  if (file && !RECEIPT_TYPES[file.type]) return { ok: false, error: t.errors.receiptTypesHeic };
+  if (file && file.size > MAX_RECEIPT_BYTES) return { ok: false, error: t.errors.receiptTooBig };
 
   const store = getStore();
   const id = String(form.get("id") ?? "");
   const projectId = String(form.get("project_id") ?? "");
   const project = await store.getProject(contractor.id, projectId);
-  if (!project) return { ok: false, error: "That project wasn't found" };
+  if (!project) return { ok: false, error: t.errors.projectNotFound };
 
   let expenseId = id;
   if (id) {
     const [existing] = await store.getExpenses(contractor.id, [id]);
-    if (!existing) return { ok: false, error: "That cost wasn't found" };
+    if (!existing) return { ok: false, error: t.errors.costNotFound };
     if (existing.invoice_id && (existing.amount !== input.amount || existing.markup_pct !== input.markup_pct || existing.taxable !== input.taxable || !input.billable)) {
-      return { ok: false, error: "This cost is already on an invoice. Remove it from the invoice first, then change the price." };
+      return { ok: false, error: t.errors.costOnInvoicePrice };
     }
     await store.updateExpense(contractor.id, id, input);
   } else {
@@ -493,34 +513,35 @@ export async function saveExpenseAction(_prev: ActionResult | null, form: FormDa
   revalidatePath(`/projects/${project.id}`);
   revalidatePath("/projects");
   if (id) redirect(`/projects/${project.id}`);
-  return { ok: true, message: "Cost added" };
+  return { ok: true, message: t.errors.costAdded };
 }
 
 export async function deleteExpenseAction(expenseId: string): Promise<ActionResult> {
   const { contractor } = await requireContractor();
+  const t = await getT();
   const store = getStore();
   const [e] = await store.getExpenses(contractor.id, [expenseId]);
-  if (!e) return { ok: false, error: "That cost wasn't found" };
+  if (!e) return { ok: false, error: t.errors.costNotFound };
   if (e.invoice_id) {
     const inv = await store.getInvoice(contractor.id, e.invoice_id);
-    return { ok: false, error: `This cost is on invoice #${inv?.invoice_number ?? ""}. Remove it from the invoice first.` };
+    return { ok: false, error: t.errors.costOnInvoiceDelete(String(inv?.invoice_number ?? "")) };
   }
   await store.deleteExpense(contractor.id, expenseId);
   revalidatePath(`/projects/${e.project_id}`);
   revalidatePath("/projects");
-  return { ok: true, message: "Cost deleted" };
+  return { ok: true, message: t.errors.costDeleted };
 }
 
 // ---------- receipt scanning
 
 /** The receipt from a scan form, checked for type and size. */
-function receiptFrom(form: FormData): { file: File } | { error: string } {
+function receiptFrom(form: FormData, t: Messages): { file: File } | { error: string } {
   const f = form.get("receipt");
-  if (!(f instanceof File) || f.size === 0) return { error: "Pick a receipt photo or PDF first" };
+  if (!(f instanceof File) || f.size === 0) return { error: t.errors.pickReceipt };
   if (!(READABLE_RECEIPT_TYPES as readonly string[]).includes(f.type) || !RECEIPT_TYPES[f.type]) {
-    return { error: "Receipts can be a photo (JPG or PNG) or a PDF" };
+    return { error: t.errors.receiptTypes };
   }
-  if (f.size > MAX_RECEIPT_BYTES) return { error: "That receipt file is too big. Try a photo instead of a scan." };
+  if (f.size > MAX_RECEIPT_BYTES) return { error: t.errors.receiptTooBig };
   return { file: f };
 }
 
@@ -529,47 +550,49 @@ export type ReceiptReadResult = { ok: true; reading: ReceiptReading } | { ok: fa
 /** Step 1: read the items off a receipt. Nothing is saved yet. */
 export async function readReceiptAction(form: FormData): Promise<ReceiptReadResult> {
   const { contractor } = await requireContractor();
+  const t = await getT();
   const projectId = String(form.get("project_id") ?? "");
-  if (!(await getStore().getProject(contractor.id, projectId))) return { ok: false, error: "That project wasn't found" };
-  const got = receiptFrom(form);
+  if (!(await getStore().getProject(contractor.id, projectId))) return { ok: false, error: t.errors.projectNotFound };
+  const got = receiptFrom(form, t);
   if ("error" in got) return { ok: false, error: got.error };
   try {
     const reading = await readReceiptFile({ bytes: new Uint8Array(await got.file.arrayBuffer()), contentType: got.file.type });
     return { ok: true, reading };
   } catch (err) {
     console.error("receipt read failed", err);
-    return { ok: false, error: "Couldn't read that receipt. Try a clearer, flatter photo, or add the costs by hand." };
+    return { ok: false, error: t.errors.receiptUnreadable };
   }
 }
 
-const receiptItemsSchema = z.object({
-  expense_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Pick the date you paid"),
+const receiptItemsSchema = (t: Messages) => z.object({
+  expense_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, t.errors.pickPaidDate),
   vendor: optStr(120),
   pricing: z.enum(["cost", "markup", "none"]),
-  markup_pct: z.coerce.number().min(0, "Markup can't be negative").max(1000, "Markup looks too high"),
+  markup_pct: z.coerce.number().min(0, t.errors.markupNotNegative).max(1000, t.errors.markupTooHigh),
   taxable: z.boolean(),
   items: z
     .array(
       z.object({
-        description: str(500).min(1, "Every item needs a name"),
-        amount: z.coerce.number({ message: "Every item needs an amount" }).min(0, "Amounts can't be negative").max(10_000_000),
+        description: str(500).min(1, t.errors.itemNeedsName),
+        amount: z.coerce.number({ message: t.errors.itemNeedsAmount }).min(0, t.errors.amountsNotNegative).max(10_000_000),
       }),
     )
-    .min(1, "Tick at least one item to add")
-    .max(100, "That's more items than one receipt can hold"),
+    .min(1, t.errors.tickOneItem)
+    .max(100, t.errors.tooManyItems),
 });
 
 /** Step 2: add the items the contractor kept as costs on the job, all sharing the receipt. */
 export async function addReceiptItemsAction(form: FormData): Promise<ActionResult> {
   const { contractor } = await requireContractor();
+  const t = await getT();
   let items: unknown;
   try {
     items = JSON.parse(String(form.get("items") ?? "[]"));
   } catch {
-    return { ok: false, error: "Something went wrong with the item list. Try again." };
+    return { ok: false, error: t.errors.itemListBroken };
   }
-  const parsed = receiptItemsSchema
-    .refine((v) => v.pricing !== "markup" || v.markup_pct > 0, { message: "Enter a markup percent", path: ["markup_pct"] })
+  const parsed = receiptItemsSchema(t)
+    .refine((v) => v.pricing !== "markup" || v.markup_pct > 0, { message: t.errors.enterMarkup, path: ["markup_pct"] })
     .safeParse({
       expense_date: form.get("expense_date"),
       vendor: form.get("vendor"),
@@ -579,12 +602,12 @@ export async function addReceiptItemsAction(form: FormData): Promise<ActionResul
       items,
     });
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0].message };
-  const got = receiptFrom(form);
+  const got = receiptFrom(form, t);
   if ("error" in got) return { ok: false, error: got.error };
 
   const store = getStore();
   const project = await store.getProject(contractor.id, String(form.get("project_id") ?? ""));
-  if (!project) return { ok: false, error: "That project wasn't found" };
+  if (!project) return { ok: false, error: t.errors.projectNotFound };
 
   const v = parsed.data;
   const billable = v.pricing !== "none";
@@ -605,8 +628,7 @@ export async function addReceiptItemsAction(form: FormData): Promise<ActionResul
   );
   revalidatePath(`/projects/${project.id}`);
   revalidatePath("/projects");
-  const n = v.items.length;
-  return { ok: true, message: `Added ${n} ${n === 1 ? "cost" : "costs"} from the receipt` };
+  return { ok: true, message: t.errors.addedFromReceipt(v.items.length) };
 }
 
 /** Project page → invoice form, with the chosen costs already turned into lines. */

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { billedAmount, expenseLabel, expenseToLine, isBillable, markupAmount, pricingLabel, projectTotals } from "@/lib/expenses";
 import { computeTotals } from "@/lib/money";
 import type { Expense } from "@/lib/types";
+import { MESSAGES } from "@/i18n/messages";
 
 let n = 0;
 function cost(p: Partial<Expense>): Expense {
@@ -49,9 +50,16 @@ describe("expenseToLine", () => {
 
 describe("pricingLabel and isBillable", () => {
   it("describes each choice", () => {
-    expect(pricingLabel(cost({}))).toBe("At cost");
-    expect(pricingLabel(cost({ markup_pct: 15, taxable: true }))).toBe("+15% markup · taxable");
-    expect(pricingLabel(cost({ billable: false }))).toBe("Not billed");
+    const en = MESSAGES.en;
+    expect(pricingLabel(cost({}), en)).toBe("At cost");
+    expect(pricingLabel(cost({ markup_pct: 15, taxable: true }), en)).toBe("+15% markup · taxable");
+    expect(pricingLabel(cost({ billable: false }), en)).toBe("Not billed");
+  });
+  it("speaks Spanish when the contractor picked it", () => {
+    const es = MESSAGES.es;
+    expect(pricingLabel(cost({}), es)).toBe("Al costo");
+    expect(pricingLabel(cost({ markup_pct: 12.5, taxable: true }), es)).toBe("+12.5% de margen · con impuesto");
+    expect(pricingLabel(cost({ billable: false }), es)).toBe("No se cobra");
   });
   it("only unbilled, billable costs can be billed", () => {
     expect(isBillable(cost({}))).toBe(true);

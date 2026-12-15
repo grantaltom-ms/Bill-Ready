@@ -1,3 +1,4 @@
+import type { Locale } from "@/i18n/config";
 import type {
   BankPaymentStatus,
   Contractor,
@@ -26,8 +27,8 @@ export interface Store {
   // --- auth / contractor
   currentUser(): Promise<SessionUser | null>;
   contractorForUser(userId: string): Promise<Contractor | null>;
-  createContractor(userId: string, input: { business_name: string; email?: string | null; phone?: string | null; address?: string | null }): Promise<Contractor>;
-  updateContractor(id: string, patch: Partial<Pick<Contractor, "business_name" | "email" | "phone" | "address" | "default_tax_rate" | "stripe_account_id" | "stripe_onboarded">>): Promise<Contractor>;
+  createContractor(userId: string, input: { business_name: string; email?: string | null; phone?: string | null; address?: string | null; locale?: Locale }): Promise<Contractor>;
+  updateContractor(id: string, patch: Partial<Pick<Contractor, "business_name" | "email" | "phone" | "address" | "default_tax_rate" | "stripe_account_id" | "stripe_onboarded" | "locale">>): Promise<Contractor>;
 
   // --- customers
   listCustomers(contractorId: string): Promise<Customer[]>;

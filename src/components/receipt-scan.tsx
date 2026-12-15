@@ -8,6 +8,7 @@ import { billedAmount } from "@/lib/expenses";
 import { fmtMoney, todayISO } from "@/lib/money";
 import type { ReceiptReading } from "@/lib/receipts/reader";
 import { shrinkImage } from "@/lib/shrink-image";
+import { useT } from "@/i18n/client";
 
 const CHECKBOX = { width: 18, height: 18, padding: 0 } as const;
 
@@ -23,6 +24,9 @@ const toNum = (s: string) => {
  * each kept item becomes a cost on this project, all pointing at the same receipt.
  */
 export function ReceiptScan({ projectId, defaultMarkup = 15 }: { projectId: string; defaultMarkup?: number }) {
+  const t = useT();
+  const m = t.projects.scan;
+  const c = t.projects.cost;
   const rootRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<File | null>(null);
@@ -76,7 +80,7 @@ export function ReceiptScan({ projectId, defaultMarkup = 15 }: { projectId: stri
       if (res.reading.date) setDate(res.reading.date);
       setRows(res.reading.items.map((i) => ({ keep: true, description: i.description, amount: i.amount.toFixed(2) })));
     } catch {
-      setResult({ ok: false, error: "Couldn't read that receipt. Check your connection and try again." });
+      setResult({ ok: false, error: m.readFailed });
       reset();
     } finally {
       setBusy(null);
@@ -101,7 +105,7 @@ export function ReceiptScan({ projectId, defaultMarkup = 15 }: { projectId: stri
         setResult(res);
         if (res.ok) reset();
       } catch {
-        setResult({ ok: false, error: "Couldn't save those costs. Check your connection and try again." });
+        setResult({ ok: false, error: m.saveFailed });
       } finally {
         setBusy(null);
       }
@@ -114,9 +118,9 @@ export function ReceiptScan({ projectId, defaultMarkup = 15 }: { projectId: stri
     <div ref={rootRef} className="space-y-3" data-testid="receipt-scan">
       {!reading && (
         <>
-          <p className="text-sm text-muted">Take a photo or pick a PDF. Each item becomes a cost, with the tax spread in.</p>
+          <p className="text-sm text-muted">{m.intro}</p>
           <label className={`btn-secondary w-full ${busy ? "pointer-events-none opacity-60" : "cursor-pointer"}`}>
-            {busy === "reading" ? "Reading receipt…" : "Scan a receipt"}
+            {busy === "reading" ? m.reading : m.scan}
             <input
               ref={inputRef}
               type="file"
@@ -134,21 +138,21 @@ export function ReceiptScan({ projectId, defaultMarkup = 15 }: { projectId: stri
       {reading && (
         <>
           {reading.sample && (
-            <p className="callout callout-warn text-sm">Demo: this shows a sample receipt, not the one you picked.</p>
+            <p className="callout callout-warn text-sm">{m.sample}</p>
           )}
           <div className="grid grid-cols-2 gap-3">
             <div className="min-w-0">
-              <label htmlFor="scan-vendor">Where from</label>
+              <label htmlFor="scan-vendor">{c.vendor}</label>
               <input id="scan-vendor" value={vendor} maxLength={120} onChange={(e) => setVendor(e.target.value)} />
             </div>
             <div className="min-w-0">
-              <label htmlFor="scan-date">Date paid</label>
+              <label htmlFor="scan-date">{c.datePaid}</label>
               <input id="scan-date" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
             </div>
           </div>
 
           <div>
-            <p className="mb-1 text-sm font-medium">Items (tax included). Untick anything that isn&apos;t for this job.</p>
+            <p className="mb-1 text-sm font-medium">{m.itemsHint}</p>
             <ul className="divide-y divide-line overflow-hidden rounded-lg border border-line bg-card">
               {rows.map((r, n) => (
                 <li key={n} className={`flex items-center gap-2 px-3 py-2 ${r.keep ? "" : "opacity-50"}`} data-testid="scan-item">
@@ -157,13 +161,13 @@ export function ReceiptScan({ projectId, defaultMarkup = 15 }: { projectId: stri
                     className="shrink-0"
                     style={CHECKBOX}
                     checked={r.keep}
-                    aria-label={`Add ${r.description}`}
+                    aria-label={m.addAria(r.description)}
                     onChange={(e) => update(n, { keep: e.target.checked })}
                   />
                   <input
                     className="min-w-0 flex-1"
                     value={r.description}
-                    aria-label="Item"
+                    aria-label={m.itemAria}
                     maxLength={500}
                     onChange={(e) => update(n, { description: e.target.value })}
                   />
@@ -172,20 +176,20 @@ export function ReceiptScan({ projectId, defaultMarkup = 15 }: { projectId: stri
                     style={{ width: "6.5rem", flex: "none" }}
                     inputMode="decimal"
                     value={r.amount}
-                    aria-label={`Amount for ${r.description}`}
+                    aria-label={m.amountAria(r.description)}
                     onChange={(e) => update(n, { amount: e.target.value })}
                   />
                 </li>
               ))}
             </ul>
             <p className="mt-1 text-sm text-muted" data-testid="scan-total">
-              Adding {kept.length} of {rows.length} items:{" "}
+              {m.adding(kept.length, rows.length)}{" "}
               <span className="font-semibold text-foreground tabular-nums">{fmtMoney(keptTotal)}</span>
-              {reading.total > 0 && <> of the {fmtMoney(reading.total)} receipt</>}
+              {reading.total > 0 && m.ofReceipt(fmtMoney(reading.total))}
             </p>
             {mismatch && (
               <p className="callout callout-warn mt-2 text-sm">
-                The items add up to {fmtMoney(itemsTotal)}, but the receipt total is {fmtMoney(reading.total)}. Check the amounts.
+                {m.mismatch(fmtMoney(itemsTotal), fmtMoney(reading.total))}
               </p>
             )}
           </div>
@@ -193,7 +197,7 @@ export function ReceiptScan({ projectId, defaultMarkup = 15 }: { projectId: stri
           <PricingChoice value={pricing} onChange={setPricing} />
           {pricing === "markup" && (
             <div>
-              <label htmlFor="scan-markup">Markup %</label>
+              <label htmlFor="scan-markup">{c.markup}</label>
               <input
                 id="scan-markup"
                 type="number"
@@ -209,13 +213,13 @@ export function ReceiptScan({ projectId, defaultMarkup = 15 }: { projectId: stri
           {pricing !== "none" && (
             <label className="mb-0 flex items-center gap-2 text-sm">
               <input type="checkbox" className="shrink-0" style={CHECKBOX} checked={taxable} onChange={(e) => setTaxable(e.target.checked)} />
-              Charge sales tax on these
+              {m.taxThese}
             </label>
           )}
           {charge !== null && (
             <p className="text-sm text-muted">
-              Customer will see <span className="font-semibold text-foreground tabular-nums">{fmtMoney(charge)}</span>
-              {taxable ? " plus tax" : ""}
+              {c.customerWillSee} <span className="font-semibold text-foreground tabular-nums">{fmtMoney(charge)}</span>
+              {taxable ? c.plusTax : ""}
             </p>
           )}
         </>
@@ -226,10 +230,10 @@ export function ReceiptScan({ projectId, defaultMarkup = 15 }: { projectId: stri
       {reading && (
         <div className="grid grid-cols-2 gap-3">
           <button type="button" className="btn-secondary" onClick={reset} disabled={busy !== null}>
-            Cancel
+            {t.common.cancel}
           </button>
           <button type="button" className="btn-primary" onClick={save} disabled={busy !== null || kept.length === 0}>
-            {busy === "saving" ? "Adding…" : `Add ${kept.length} ${kept.length === 1 ? "cost" : "costs"}`}
+            {busy === "saving" ? m.addingPending : m.addCosts(kept.length)}
           </button>
         </div>
       )}

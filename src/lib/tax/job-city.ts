@@ -1,6 +1,8 @@
 import { getStore } from "@/lib/db";
 import type { InvoiceWithDetails } from "@/lib/types";
 import { fmtMoney } from "@/lib/money";
+import type { Messages } from "@/i18n/messages";
+import { getT } from "@/i18n/server";
 import { matchCity, pct, waRatesFor, type WaLocation, type WaRateTable } from "./wa-rates";
 
 /** The DOR table, but give up after `ms` so a slow DOR site never holds a page up. */
@@ -37,10 +39,11 @@ const same = (a: number, b: number) => Math.abs(a - b) < 1e-7;
  * came from DOR, the rate must still be DOR's rate for that place and the invoice date.
  * Returns why it can't go yet, or null when it's ready. If the rate changed, the invoice
  * is updated and the contractor is asked to look before sending again.
+ * The message is in the contractor's language: pass `t`, or it's read from this request.
  */
-export async function checkReadyToFinalize(contractorId: string, inv: InvoiceWithDetails): Promise<string | null> {
+export async function checkReadyToFinalize(contractorId: string, inv: InvoiceWithDetails, t?: Messages): Promise<string | null> {
   if (inv.status !== "draft") return null;
-  if (!inv.work_city) return "First answer where the work was done, so the right sales tax is on the invoice.";
+  if (!inv.work_city) return (t ?? (await getT())).invoices.jobCity.firstAnswerCity;
   if (inv.tax_rate_source !== "wa_dor" || !inv.tax_location_code) return null;
   const table = await waRatesFor(inv.issue_date);
   const loc = table?.locations.find((l) => l.code === inv.tax_location_code);
@@ -51,5 +54,5 @@ export async function checkReadyToFinalize(contractorId: string, inv: InvoiceWit
     tax_rate_source: "wa_dor",
     tax_rate: loc.rate,
   });
-  return `Washington's sales tax rate for ${inv.work_city} is now ${pct(loc.rate)} (it was ${pct(inv.tax_rate)}). I updated the invoice total to ${fmtMoney(updated.total)}. Check it, then send again.`;
+  return (t ?? (await getT())).invoices.jobCity.rateChanged(inv.work_city, pct(loc.rate), pct(inv.tax_rate), fmtMoney(updated.total));
 }

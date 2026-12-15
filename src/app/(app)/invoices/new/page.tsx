@@ -4,11 +4,13 @@ import { getStore } from "@/lib/db";
 import { addDaysISO, todayISO } from "@/lib/money";
 import { InvoiceForm } from "@/components/invoice-form";
 import { linesFromExpenseParam } from "@/lib/expense-lines";
+import { getT } from "@/i18n/server";
 
 export default async function NewInvoicePage({ searchParams }: { searchParams: Promise<{ customer?: string; project?: string; expenses?: string }> }) {
   const { customer, project, expenses } = await searchParams;
   const { contractor } = await requireContractor();
   const store = getStore();
+  const m = (await getT()).invoices.newPage;
   const [customers, projects, fromCosts] = await Promise.all([
     store.listCustomers(contractor.id),
     store.listProjects(contractor.id),
@@ -19,11 +21,11 @@ export default async function NewInvoicePage({ searchParams }: { searchParams: P
   if (customers.length === 0) {
     return (
       <div className="space-y-4">
-        <h1 className="text-xl font-medium">New invoice</h1>
+        <h1 className="text-xl font-medium">{m.title}</h1>
         <div className="card space-y-3">
-          <p className="text-sm text-muted">You need a customer before you can invoice. It only takes a few seconds.</p>
+          <p className="text-sm text-muted">{m.needCustomer}</p>
           <Link href="/customers/new?next=/invoices/new" className="btn-primary w-full">
-            Add your first customer
+            {m.addFirstCustomer}
           </Link>
         </div>
       </div>
@@ -31,15 +33,15 @@ export default async function NewInvoicePage({ searchParams }: { searchParams: P
   }
   return (
     <div className="space-y-4">
-      <h1 className="text-xl font-medium">New invoice</h1>
+      <h1 className="text-xl font-medium">{m.title}</h1>
       {chosenProject && fromCosts.lines.length > 0 && (
         <p className="callout text-sm" data-testid="costs-added">
-          Added {fromCosts.lines.length} {fromCosts.lines.length === 1 ? "cost" : "costs"} from {chosenProject.name}. Check the wording and prices, then save.
+          {m.costsAdded(fromCosts.lines.length, chosenProject.name)}
         </p>
       )}
       {fromCosts.skipped > 0 && (
         <p className="callout callout-error text-sm">
-          {fromCosts.skipped} {fromCosts.skipped === 1 ? "cost was" : "costs were"} left off because {fromCosts.skipped === 1 ? "it's" : "they're"} already billed or marked don&apos;t bill.
+          {m.costsSkipped(fromCosts.skipped)}
         </p>
       )}
       <InvoiceForm

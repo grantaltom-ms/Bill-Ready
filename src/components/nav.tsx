@@ -3,20 +3,21 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { House, FileText, Plus, Users, HardHat } from "lucide-react";
-
-const items = [
-  { href: "/dashboard", label: "Home", Icon: House },
-  { href: "/projects", label: "Projects", Icon: HardHat },
-  { href: "/invoices/new", label: "New", Icon: Plus, primary: true },
-  { href: "/invoices", label: "Invoices", Icon: FileText },
-  { href: "/customers", label: "Customers", Icon: Users },
-];
+import { useT } from "@/i18n/client";
 
 export function BottomNav() {
   const path = usePathname();
+  const t = useT();
+  const items = [
+    { href: "/dashboard", label: t.common.nav.home, Icon: House },
+    { href: "/projects", label: t.common.nav.projects, Icon: HardHat },
+    { href: "/invoices/new", label: t.common.nav.newInvoice, Icon: Plus, primary: true },
+    { href: "/invoices", label: t.common.nav.invoices, Icon: FileText },
+    { href: "/customers", label: t.common.nav.customers, Icon: Users },
+  ];
   return (
     <nav
-      aria-label="Main"
+      aria-label={t.common.nav.label}
       className="fixed inset-x-0 bottom-0 z-10 border-t border-line bg-card pb-[env(safe-area-inset-bottom)]"
     >
       <ul className="mx-auto flex max-w-2xl items-stretch justify-around">
@@ -35,7 +36,7 @@ export function BottomNav() {
               >
                 <Icon aria-hidden size={it.primary ? 22 : 20} strokeWidth={1.75} />
                 {!it.primary && it.label}
-                {it.primary && <span className="sr-only">{it.label} invoice</span>}
+                {it.primary && <span className="sr-only">{it.label}</span>}
               </Link>
             </li>
           );
