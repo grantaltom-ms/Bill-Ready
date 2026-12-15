@@ -35,7 +35,7 @@ async function signIn(browser: Browser, email: string, setup?: { business: strin
   const context = await browser.newContext({ baseURL: BASE });
   await context.grantPermissions(["microphone"]);
   const page = await context.newPage();
-  await page.goto("/login");
+  await page.goto("/login?method=email");
   await page.getByLabel(E.auth.email, { exact: true }).fill(email);
   await submit(page, E.auth.sendLink);
   if (setup) {

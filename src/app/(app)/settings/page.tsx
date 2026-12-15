@@ -6,12 +6,14 @@ import { ConnectStripe } from "@/components/connect-stripe";
 import { SettingsForm } from "@/components/settings-form";
 import { ReminderSettings } from "@/components/reminder-settings";
 import { LanguageChoice } from "@/components/language-choice";
+import { SignInMethods } from "@/components/sign-in-methods";
 import { saveLanguageAction } from "@/app/language-actions";
 import { getT } from "@/i18n/server";
 
 export default async function SettingsPage({ searchParams }: { searchParams: Promise<{ stripe?: string }> }) {
   const { stripe: stripeParam } = await searchParams;
-  let { contractor } = await requireContractor();
+  const { user, contractor: found } = await requireContractor();
+  let contractor = found;
   const t = await getT();
 
   // Coming back from Stripe onboarding: check status once so the UI is right immediately
@@ -55,6 +57,11 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
       <section className="card space-y-3" id="reminders">
         <h2 className="font-medium">{t.activity.settings.heading}</h2>
         <ReminderSettings contractor={contractor} />
+      </section>
+
+      <section className="card space-y-3" id="sign-in" data-testid="settings-sign-in">
+        <h2 className="font-medium">{t.auth.methods.heading}</h2>
+        <SignInMethods phone={user.phone} email={user.email} />
       </section>
 
       <section className="card space-y-3">

@@ -54,7 +54,7 @@ const SPANISH_DATE = /\d{1,2} (ene|feb|mar|abr|may|jun|jul|ago|sep|oct|nov|dic) 
 async function signInOnNewPhone(browser: Browser) {
   const context = await browser.newContext({ baseURL: "http://localhost:3100" });
   const page = await context.newPage();
-  await page.goto("/login");
+  await page.goto("/login?method=email");
   await page.getByLabel(E.auth.email, { exact: true }).fill("lucia@construccionesrivera.example");
   await submit(page, E.auth.sendLink);
   await expect(page).toHaveURL(/\/dashboard/);
@@ -66,7 +66,7 @@ let projectId = "";
 let invoiceId = "";
 
 test("a contractor picks Spanish at setup and the screens they use are in Spanish", async ({ page }) => {
-  await page.goto("/login");
+  await page.goto("/login?method=email");
   await page.getByLabel(E.auth.email, { exact: true }).fill("lucia@construccionesrivera.example");
   await submit(page, E.auth.sendLink);
 
@@ -209,7 +209,7 @@ test("Spanish follows the account to a new phone, and English comes back from Se
   await phone.page.goto("/settings");
   await phone.page.getByRole("button", { name: S.settings.signOut }).click();
   await expect(phone.page).toHaveURL(/\/login/);
-  await expect(phone.page.getByLabel(S.auth.email, { exact: true })).toBeVisible();
+  await expect(phone.page.getByLabel(S.auth.phone.label, { exact: true })).toBeVisible();
   await expectAllSpanish(phone.page, "the sign-in page");
   await phone.context.close();
 

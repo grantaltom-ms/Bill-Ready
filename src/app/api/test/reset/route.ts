@@ -3,12 +3,14 @@ import { NextResponse } from "next/server";
 import { isTestMode } from "@/lib/db";
 import { resetMemoryStore } from "@/lib/db/memory";
 import { sentEmails } from "@/lib/email";
+import { resetPhoneOtpMock } from "@/lib/phone-auth/mock";
 
 /** Test-mode only: wipe the in-memory store so each e2e run starts clean. 404 in production. */
 export async function POST() {
   if (!isTestMode) return NextResponse.json({ error: "Not found" }, { status: 404 });
   resetMemoryStore();
   sentEmails().length = 0;
+  resetPhoneOtpMock();
   return NextResponse.json({ ok: true });
 }
 

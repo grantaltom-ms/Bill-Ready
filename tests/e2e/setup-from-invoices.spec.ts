@@ -32,7 +32,7 @@ async function upload(page: Page, files: ReturnType<typeof pdf>[], expectRead: n
 const customer = (page: Page, name: string) => page.getByTestId("found-customer").filter({ hasText: name });
 
 test("a new contractor sets up from old invoices", async ({ page }) => {
-  await page.goto("/login");
+  await page.goto("/login?method=email");
   await page.getByLabel("Email", { exact: true }).fill("office@cascadetile.example");
   await submit(page, "Email me a sign-in link");
   const walkthrough = page.getByTestId("setup-walkthrough");

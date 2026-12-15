@@ -31,7 +31,7 @@ async function expectTab(page: Page, label: string) {
 }
 
 async function signIn(page: Page) {
-  await page.goto("/login");
+  await page.goto("/login?method=email");
   await page.getByLabel("Email", { exact: true }).fill("sam@cascadelook.com");
   await submit(page, "Email me a sign-in link");
   await expect(page).toHaveURL(/\/onboarding/);
