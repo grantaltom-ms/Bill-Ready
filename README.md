@@ -54,6 +54,14 @@ Bank transfers add `supabase/migrations/20261214120000_billready_bank_transfer_s
 
 Also enable **Authentication → Providers → Email** (magic link) and add `https://your-domain/auth/callback` (and the localhost one) to the redirect allow-list.
 
+**Sign-in by texted code.** The sign-in page asks for a mobile number first and texts a 6-digit code; the email link stays as the backup ("Email me a link instead"). Until texting is set up, the page tells people to use the email link. To turn texting on:
+
+1. In Twilio, create a **Verify** service (Verify → Services → Create, name it "Bill Ready"). Verify sends from Twilio's own registered numbers, so no A2P 10DLC or toll-free registration is needed. Cost is about $0.05 per successful sign-in plus about $0.0083 per text in the US.
+2. In Supabase, **Authentication → Providers → Phone**: turn it on, pick **Twilio Verify**, and paste the Account SID, Auth Token and Verify Service SID.
+3. In Supabase, **Authentication → Rate Limits**: raise "SMS messages sent per hour" from its low default to fit your number of contractors.
+
+A number signs in only to the account it's on. People who sign in by email add their number under **Settings → Ways to sign in** (a code confirms it); a number with no account gets a choice to create one or use the email link, so nobody ends up with a second, empty account by accident. Tests use a pretend texting service (`src/lib/phone-auth/mock.ts`, `/api/test/phone`), so nothing is sent.
+
 ### Stripe
 
 1. Turn on **Connect** in the Stripe dashboard and choose Express accounts.

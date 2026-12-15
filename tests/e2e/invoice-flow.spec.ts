@@ -112,7 +112,7 @@ test.describe.configure({ mode: "serial" });
 
 test("contractor signs in, invoices a customer, gets paid, exports to QuickBooks", async ({ page }) => {
   // --- sign in (test mode skips the magic link)
-  await page.goto("/login");
+  await page.goto("/login?method=email");
   await page.getByLabel("Email", { exact: true }).fill("bob@hendersonplumbing.com");
   await submit(page, "Email me a sign-in link");
 

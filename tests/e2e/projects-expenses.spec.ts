@@ -21,7 +21,7 @@ async function submit(page: Page, name: string) {
 }
 
 async function signIn(page: Page) {
-  await page.goto("/login");
+  await page.goto("/login?method=email");
   await page.getByLabel("Email", { exact: true }).fill("kim@evergreenbuild.com");
   await submit(page, "Email me a sign-in link");
   // Test mode signs straight in; a new business lands on onboarding, a set-up one on the dashboard.

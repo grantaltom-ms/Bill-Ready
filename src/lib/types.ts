@@ -206,6 +206,8 @@ export interface ReminderCandidate {
 export interface SessionUser {
   id: string;
   email: string | null;
+  /** The number this account signs in with by text, as "+12065550123" (null until added). */
+  phone: string | null;
 }
 
 // ---------- projects and expenses

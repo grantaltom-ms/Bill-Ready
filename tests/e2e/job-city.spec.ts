@@ -24,7 +24,7 @@ async function submit(page: Page, name: string) {
 }
 
 async function signIn(page: Page) {
-  await page.goto("/login");
+  await page.goto("/login?method=email");
   await page.getByLabel("Email", { exact: true }).fill("sam@cascaderemodel.com");
   await submit(page, "Email me a sign-in link");
   const businessName = page.getByLabel("Business name");

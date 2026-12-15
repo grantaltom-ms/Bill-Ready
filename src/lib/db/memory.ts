@@ -65,7 +65,7 @@ function demoReady(): Promise<void> {
 function state(): State {
   if (!globalThis.__billreadyMemoryState) {
     globalThis.__billreadyMemoryState = {
-      user: { id: "test-user-1", email: "tester@example.com" },
+      user: { id: "test-user-1", email: "tester@example.com", phone: null },
       contractors: [],
       customers: [],
       invoices: [],
@@ -79,6 +79,11 @@ function state(): State {
     };
   }
   return globalThis.__billreadyMemoryState;
+}
+
+/** Test mode: change the signed-in sample user's sign-in email or phone (Settings, e2e setup). */
+export function updateMemoryUser(patch: Partial<Pick<SessionUser, "email" | "phone">>) {
+  Object.assign(state().user, patch);
 }
 
 export function resetMemoryStore() {

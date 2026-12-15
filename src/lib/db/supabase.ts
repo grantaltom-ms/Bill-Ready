@@ -18,6 +18,7 @@ import type {
 import { supabaseAdmin, supabaseServer } from "@/lib/supabase/server";
 import { round2 } from "@/lib/money";
 import { projectTotals } from "@/lib/expenses";
+import { fromSupabasePhone } from "@/lib/phone-auth/phone";
 
 const RECEIPTS_BUCKET = "br-receipts";
 
@@ -131,7 +132,9 @@ export const supabaseStore: Store = {
   async currentUser() {
     const sb = await supabaseServer();
     const { data } = await sb.auth.getUser();
-    return data.user ? { id: data.user.id, email: data.user.email ?? null } : null;
+    return data.user
+      ? { id: data.user.id, email: data.user.email || null, phone: fromSupabasePhone(data.user.phone) }
+      : null;
   },
 
   async contractorForUser(userId) {
