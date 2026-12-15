@@ -26,11 +26,14 @@ export function ResendButton({ seconds, label, waitLabel, pendingText }: {
   waitLabel: (seconds: number) => string;
   pendingText: string;
 }) {
-  const [left, setLeft] = useState(Math.max(0, Math.round(seconds)));
+  // Counted from the clock, not by ticks, so a phone that slept or a background tab stays right.
+  const [total] = useState(Math.max(0, Math.round(seconds)));
+  const [left, setLeft] = useState(total);
   useEffect(() => {
-    const id = setInterval(() => setLeft((s) => (s > 0 ? s - 1 : 0)), 1000);
+    const start = Date.now();
+    const id = setInterval(() => setLeft(Math.max(0, total - Math.floor((Date.now() - start) / 1000))), 1000);
     return () => clearInterval(id);
-  }, []);
+  }, [total]);
   return (
     <SubmitButton
       name="intent"
