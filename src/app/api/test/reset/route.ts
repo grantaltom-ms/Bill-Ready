@@ -4,6 +4,7 @@ import { isTestMode } from "@/lib/db";
 import { resetMemoryStore } from "@/lib/db/memory";
 import { sentEmails } from "@/lib/email";
 import { resetPhoneOtpMock } from "@/lib/phone-auth/mock";
+import { resetPasswordMock } from "@/lib/password-auth";
 
 /** Test-mode only: wipe the in-memory store so each e2e run starts clean. 404 in production. */
 export async function POST() {
@@ -11,6 +12,7 @@ export async function POST() {
   resetMemoryStore();
   sentEmails().length = 0;
   resetPhoneOtpMock();
+  resetPasswordMock();
   return NextResponse.json({ ok: true });
 }
 

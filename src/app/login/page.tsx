@@ -11,7 +11,7 @@ export default async function LoginPage({
   const { error, method, next } = await searchParams;
   const t = await getT();
   // A failed email link lands here with ?error=…, so show the email form and its message.
-  const start = method === "email" || error ? "email" : "phone";
+  const start = error ? "email" : method === "email" || method === "password" ? method : "phone";
   const safeNext = next && next.startsWith("/") && !next.startsWith("//") ? next : "/dashboard";
   return (
     <main className="flex flex-1 flex-col justify-center px-6 py-12">
