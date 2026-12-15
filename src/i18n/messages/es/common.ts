@@ -6,8 +6,6 @@ export const common: typeof en = {
     label: "Principal",
     home: "Inicio",
     projects: "Proyectos",
-    newShort: "Nueva",
-    newInvoice: "Nueva factura",
     invoices: "Facturas",
     customers: "Clientes",
     settings: "Configuración",

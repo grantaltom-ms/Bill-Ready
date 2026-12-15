@@ -1,11 +1,13 @@
 import type { Metadata, Viewport } from "next";
-import { DM_Sans, Playfair_Display } from "next/font/google";
+import { Inter, Lexend } from "next/font/google";
 import "./globals.css";
 import { getLocale } from "@/i18n/server";
 import { I18nProvider } from "@/i18n/client";
 
-const playfair = Playfair_Display({ subsets: ["latin"], variable: "--font-playfair", display: "swap" });
-const dmSans = DM_Sans({ subsets: ["latin"], variable: "--font-dm-sans", display: "swap" });
+// Lexend: wide, plain letters for headings, money and buttons. Inter: everything else.
+// Both cover Spanish accents (latin subset).
+const lexend = Lexend({ subsets: ["latin"], variable: "--font-lexend", display: "swap" });
+const inter = Inter({ subsets: ["latin"], variable: "--font-inter", display: "swap" });
 
 export const metadata: Metadata = {
   title: "Bill Ready",
@@ -18,13 +20,13 @@ export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
-  themeColor: "#1a2e44",
+  themeColor: "#ffffff",
 };
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const locale = await getLocale();
   return (
-    <html lang={locale} className={`${playfair.variable} ${dmSans.variable} h-full antialiased`}>
+    <html lang={locale} className={`${lexend.variable} ${inter.variable} h-full antialiased`}>
       <body className="min-h-full flex flex-col">
         <I18nProvider locale={locale}>{children}</I18nProvider>
       </body>

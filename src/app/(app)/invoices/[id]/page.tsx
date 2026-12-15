@@ -12,6 +12,7 @@ import { getLocale, getT } from "@/i18n/server";
 import { InvoiceProgress } from "@/components/invoice-progress";
 import { InvoiceReminders } from "@/components/invoice-reminders";
 import { nextReminderDate, todaySeattle } from "@/lib/reminders";
+import { BackLink } from "@/components/back-link";
 
 export default async function InvoicePage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -51,39 +52,40 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
   const cities = isDraft ? ((await waRatesQuick(invoice.issue_date))?.locations.map((l) => l.label) ?? []) : [];
 
   return (
-    <div className="space-y-5">
-      <div className="flex items-start justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-medium">{m.heading(invoice.invoice_number)}</h1>
-          <Link href={`/customers/${invoice.customer.id}`} className="text-sm text-accent">
-            {invoice.customer.display_name}
-          </Link>
-          {project && (
-            <Link href={`/projects/${project.id}`} className="block text-sm text-muted" data-testid="invoice-project">
-              {project.name}
-            </Link>
-          )}
-        </div>
-        <StatusPill
-          status={invoice.status}
-          dueDate={invoice.due_date}
-          bank={invoice.bank_payment_status}
-          viewed={invoice.first_viewed_at}
-        />
+    <div className="space-y-4">
+      <div className="flex items-center gap-2">
+        <BackLink href="/invoices" label={t.invoices.list.title} />
+        <h1 className="truncate">{m.heading(invoice.invoice_number)}</h1>
       </div>
 
-      <div className="card">
-        <div className="flex items-baseline justify-between">
-          <span className="text-sm text-muted">{invoice.status === "paid" ? m.paid : m.balanceDue}</span>
-          <span className="text-2xl font-bold tabular-nums" data-testid="balance-due">
-            {fmtMoney(invoice.status === "paid" ? invoice.amount_paid : due)}
+      <section className="card">
+        <Link href={`/customers/${invoice.customer.id}`} className="font-display block text-xl text-navy">
+          {invoice.customer.display_name}
+        </Link>
+        {project && (
+          <Link href={`/projects/${project.id}`} className="block text-[15px] text-muted" data-testid="invoice-project">
+            {project.name}
+          </Link>
+        )}
+        <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+          <span>
+            <span className="block text-sm text-muted">{invoice.status === "paid" ? m.paid : m.balanceDue}</span>
+            <span className="money block text-[2rem] leading-tight" data-testid="balance-due">
+              {fmtMoney(invoice.status === "paid" ? invoice.amount_paid : due)}
+            </span>
           </span>
+          <StatusPill
+            status={invoice.status}
+            dueDate={invoice.due_date}
+            bank={invoice.bank_payment_status}
+            viewed={invoice.first_viewed_at}
+          />
         </div>
-        <p className="mt-1 text-xs text-muted">
+        <p className="mt-1 text-sm text-muted">
           {m.issuedDue(fmtDate(invoice.issue_date, locale), fmtDate(invoice.due_date, locale))}
           {invoice.paid_at ? m.paidOn(fmtDate(invoice.paid_at.slice(0, 10), locale)) : ""}
         </p>
-      </div>
+      </section>
 
       {invoice.status !== "paid" && invoice.status !== "void" && invoice.bank_payment_status === "processing" && (
         <p className="callout" data-testid="bank-transfer-note">
@@ -123,10 +125,10 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
       <section className="card">
         <ul className="divide-y divide-line">
           {invoice.lines.map((l) => (
-            <li key={l.id} className="flex justify-between py-2 text-sm">
+            <li key={l.id} className="flex justify-between gap-3 py-2.5 text-[15px]">
               <span>
                 {l.description}
-                <span className="block text-xs text-muted">
+                <span className="block text-sm text-muted">
                   {l.quantity} × {fmtMoney(l.rate)}
                   {l.taxable ? m.lineTaxable : ""}
                 </span>
@@ -135,24 +137,24 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
             </li>
           ))}
         </ul>
-        <div className="mt-3 space-y-1 border-t border-line pt-3 text-sm">
+        <div className="mt-2 space-y-1 border-t border-line pt-3 text-[15px]">
           <Row label={m.subtotal} value={fmtMoney(invoice.subtotal)} />
           <Row label={m.tax((invoice.tax_rate * 100).toFixed(2), invoice.work_city)} value={fmtMoney(invoice.tax_amount)} />
           <Row label={m.total} value={fmtMoney(invoice.total)} bold />
           {invoice.amount_paid > 0 && <Row label={m.paid} value={`−${fmtMoney(invoice.amount_paid)}`} />}
         </div>
-        {invoice.notes && <p className="mt-3 text-sm text-muted">{invoice.notes}</p>}
+        {invoice.notes && <p className="mt-3 text-[15px] text-muted">{invoice.notes}</p>}
       </section>
 
       {invoice.payments.length > 0 && (
         <section className="card" data-testid="payments">
           <h2 className="mb-2 font-medium">{m.payments}</h2>
-          <ul className="divide-y divide-line text-sm">
+          <ul className="divide-y divide-line text-[15px]">
             {invoice.payments.map((p) => (
               <li key={p.id} className="flex justify-between py-2">
                 <span>
                   {fmtDate(p.received_at.slice(0, 10), locale)} · {m.method[p.method] ?? p.method}
-                  {p.note ? <span className="block text-xs text-muted">{p.note}</span> : null}
+                  {p.note ? <span className="block text-sm text-muted">{p.note}</span> : null}
                 </span>
                 <span className="tabular-nums">{fmtMoney(p.amount)}</span>
               </li>
@@ -177,7 +179,7 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
 
 function Row({ label, value, bold }: { label: string; value: string; bold?: boolean }) {
   return (
-    <div className={`flex justify-between ${bold ? "text-base font-bold" : ""}`}>
+    <div className={`flex justify-between ${bold ? "money text-[17px]" : ""}`}>
       <span>{label}</span>
       <span className="tabular-nums">{value}</span>
     </div>

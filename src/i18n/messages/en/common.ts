@@ -5,8 +5,6 @@ export const common = {
     label: "Main",
     home: "Home",
     projects: "Projects",
-    newShort: "New",
-    newInvoice: "New invoice",
     invoices: "Invoices",
     customers: "Customers",
     settings: "Settings",

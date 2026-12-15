@@ -39,7 +39,7 @@ export function LanguageChoice({ save }: { save?: (l: Locale) => Promise<unknown
             aria-pressed={locale === l}
             onClick={() => pick(l)}
             className={`rounded border px-3 py-3 text-center font-medium ${
-              locale === l ? "border-evergreen bg-accent-soft text-evergreen" : "border-line text-muted"
+              locale === l ? "border-accent bg-accent-soft text-brick" : "border-line text-muted"
             }`}
           >
             {LOCALE_NAMES[l]}

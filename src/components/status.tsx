@@ -5,9 +5,9 @@ import type { BankPaymentStatus, InvoiceStatus } from "@/lib/types";
 
 const styles: Record<InvoiceStatus, string> = {
   draft: "bg-cream text-muted",
-  sent: "bg-navy/10 text-navy",
-  paid: "bg-evergreen/10 text-evergreen",
-  overdue: "bg-amber/20 text-brick",
+  sent: "bg-line text-navy",
+  paid: "bg-[#dcfce7] text-evergreen",
+  overdue: "bg-accent-soft text-brick",
   void: "bg-cream text-muted line-through",
 };
 
@@ -32,19 +32,19 @@ export function StatusPill({
   if (!bank) {
     if (!viewed || status !== "sent") return main;
     return (
-      <span className="inline-flex flex-wrap justify-end gap-1">
+      <span className="inline-flex flex-wrap gap-1">
         {main}
-        <span className="pill bg-evergreen/10 text-evergreen" data-testid="opened-status">
+        <span className="pill bg-[#dcfce7] text-evergreen" data-testid="opened-status">
           {t.common.status.opened}
         </span>
       </span>
     );
   }
   return (
-    <span className="inline-flex flex-wrap justify-end gap-1">
+    <span className="inline-flex flex-wrap gap-1">
       {main}
       <span
-        className={`pill ${bank === "processing" ? "bg-amber/20 text-navy" : "bg-brick/10 text-brick"}`}
+        className={`pill ${bank === "processing" ? "bg-[#fef3c7] text-[#92400e]" : "bg-accent-soft text-brick"}`}
         data-testid="bank-status"
       >
         {bank === "processing" ? t.common.status.transferPending : t.common.status.transferFailed}
