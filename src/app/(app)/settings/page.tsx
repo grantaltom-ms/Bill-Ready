@@ -10,8 +10,8 @@ import { SignInMethods } from "@/components/sign-in-methods";
 import { saveLanguageAction } from "@/app/language-actions";
 import { getT } from "@/i18n/server";
 
-export default async function SettingsPage({ searchParams }: { searchParams: Promise<{ stripe?: string }> }) {
-  const { stripe: stripeParam } = await searchParams;
+export default async function SettingsPage({ searchParams }: { searchParams: Promise<{ stripe?: string; password?: string }> }) {
+  const { stripe: stripeParam, password: passwordParam } = await searchParams;
   const { user, contractor: found } = await requireContractor();
   let contractor = found;
   const t = await getT();
@@ -61,7 +61,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
 
       <section className="card space-y-3" id="sign-in" data-testid="settings-sign-in">
         <h2 className="font-medium">{t.auth.methods.heading}</h2>
-        <SignInMethods phone={user.phone} email={user.email} />
+        <SignInMethods phone={user.phone} email={user.email} newPassword={passwordParam === "new"} />
       </section>
 
       <section className="card space-y-3">

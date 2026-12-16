@@ -195,11 +195,16 @@ test("too many wrong codes locks that code", async ({ page, request }) => {
   await advance(request, 61);
   await askForCode(page, TYPED);
   const code = await latestCode(request, MINE);
+  const box = page.getByLabel(E.auth.phone.codeLabel, { exact: true });
+  // The error from the try before is still on screen, so wait for each answer (the form clears the
+  // code box when it comes back) before typing the next code; otherwise two tries can overlap.
   for (let i = 0; i < 4; i++) {
     await enterCode(page, wrongCode(code));
+    await expect(box).toHaveValue("");
     await expect(alertOn(page)).toHaveText(E.auth.phone.errors.bad_code);
   }
   await enterCode(page, wrongCode(code));
+  await expect(box).toHaveValue("");
   await expect(alertOn(page)).toHaveText(E.auth.phone.errors.too_many_tries);
   await enterCode(page, code);
   await expect(alertOn(page)).toHaveText(E.auth.phone.errors.bad_code);
